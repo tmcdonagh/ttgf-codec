@@ -11,7 +11,14 @@ from cocotb.triggers import RisingEdge
 
 
 class I2SMaster:
-    def __init__(self, dut, clk=None):
+    def __init__(self, dut, clk=None, bclk_dly=0, lrclk_dly=0, sdin_dly=0,
+                 sdout_dly=0):
+        # board/pad delays in clk: master -> slave signals and the SDOUT
+        # return path (all 0 = ideal wires)
+        self.dly = {"bclk": bclk_dly, "lrclk": lrclk_dly, "sdin": sdin_dly}
+        self.q = {k: [0] * v for k, v in self.dly.items()}
+        self.sdout_dly = sdout_dly
+        self.sd_hist = [0] * (sdout_dly + 1)
         self.dut = dut
         self.clk = clk if clk is not None else dut.clk
         self.cnt = 0
@@ -38,6 +45,9 @@ class I2SMaster:
         d = self.dut
         while True:
             await RisingEdge(self.clk)
+            v = d.sdout.value
+            self.sd_hist.append(int(v) if v.is_resolvable else 0)
+            self.sd_hist.pop(0)
             c = self.cnt
             # sample SDOUT on the edge where cnt (pre-increment) == 4 mod 8,
             # i.e. the BCLK rising edge B7 uses
@@ -45,7 +55,7 @@ class I2SMaster:
                 half = (c >> 8) & 1
                 hs = (c >> 3) & 31
                 if 1 <= hs <= 16:
-                    bit = int(d.sdout.value)
+                    bit = self.sd_hist[0]
                     self._rx[half] = ((self._rx[half] << 1) | bit) & 0xFFFF
                     if hs == 1:
                         self._rx[half] = bit
@@ -62,12 +72,17 @@ class I2SMaster:
             self.cnt = c
             half = (c >> 8) & 1
             hs = (c >> 3) & 31
-            d.bclk.value = (c >> 2) & 1
-            d.lrclk.value = half
+            self._drive(d.bclk, "bclk", (c >> 2) & 1)
+            self._drive(d.lrclk, "lrclk", half)
             if 1 <= hs <= 16:
-                d.sdin.value = (self.tx[half] >> (16 - hs)) & 1
+                self._drive(d.sdin, "sdin", (self.tx[half] >> (16 - hs)) & 1)
             else:
-                d.sdin.value = 0
+                self._drive(d.sdin, "sdin", 0)
+
+    def _drive(self, sig, name, v):
+        q = self.q[name]
+        q.append(v)
+        sig.value = q.pop(0)
 
     async def send(self, sample, right=0):
         """Queue the (L, R) words for the next frame; return when it has

@@ -9,13 +9,13 @@ from i2s_master import I2SMaster
 FRAME = 512
 
 
-async def setup(dut, release_at=0, tx=0):
+async def setup(dut, release_at=0, tx=0, **dly):
     """Start clock + master (cnt = 0 at t0), hold reset, release it
     `release_at` clks after the first frame start."""
     cocotb.start_soon(Clock(dut.clk, 10, unit="ns").start())
     dut.rst_n.value = 0
     dut.tx_sample.value = tx
-    m = I2SMaster(dut)
+    m = I2SMaster(dut, **dly)
     m.start()
     # master cnt wraps to 0 after 512 clks; release offset clks after that
     await ClockCycles(dut.clk, FRAME + release_at)
@@ -158,3 +158,39 @@ async def test_against_b7_rtl(dut):
     delays = {n - v for n, v in body}
     assert len(delays) == 1, f"delay not constant: {delays}"
     dut._log.info("B7 loop delay = %d frames (frame_start count - word value)", delays.pop())
+
+
+async def check_link(dut, tag, **dly):
+    """Lock within 2 frames and exact words in both directions."""
+    m = await setup(dut, tx=0x8001, **dly)
+    mon = monitor(dut)
+    await m.send(0x1234, 0x7FFF)
+    n0 = len(mon["words"])
+    await ClockCycles(dut.clk, 4 * FRAME)
+    assert mon["lock_clk"] is not None and mon["lock_clk"] <= 2 * FRAME, \
+        f"{tag}: lock at {mon['lock_clk']}"
+    new = mon["words"][n0:]
+    assert len(new) >= 3 and set(new) == {0x1234}, f"{tag}: rx words {new}"
+    assert mon["bad_sdout"] == 0
+    for _ in range(2):
+        left, right = await m.recv_frame()
+        assert (left, right) == (0x8001, 0x8001), f"{tag}: {left:#x} {right:#x}"
+    mon["stop"] = True
+
+
+@cocotb.test()
+async def test_round_trip_delay(dut):
+    """Pad/wire delays on BCLK, LRCLK, SDIN and the SDOUT return path:
+    1 clk each, then 2 clk each; words stay exact."""
+    for d in (1, 2):
+        await check_link(dut, f"dly {d}", bclk_dly=d, lrclk_dly=d,
+                         sdin_dly=d, sdout_dly=d)
+
+
+@cocotb.test()
+async def test_lrclk_skew(dut):
+    """LRCLK -2..+2 clk away from its BCLK edge (both directions), with a
+    1 clk return path."""
+    for skew in (-2, -1, 1, 2):
+        await check_link(dut, f"skew {skew}", bclk_dly=2, lrclk_dly=2 + skew,
+                         sdin_dly=2, sdout_dly=1)
