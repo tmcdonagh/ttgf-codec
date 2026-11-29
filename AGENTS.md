@@ -28,6 +28,18 @@ Full commands, tool versions and gotchas: `docs/flow-notes.md`.
 - One-time toolchain setup (venv-ll, TT repos, PDKs, docker images): `scripts/tooling/setup_tools.sh`
 
 - Python venv (models, cocotb): `python3 -m venv .venv && .venv/bin/pip install -r model/requirements.txt`
+- RTL tests (cocotb + Icarus, ~10 min for all three modules):
+  `cd test && PATH=../.venv/bin:$PATH make -B` (one module:
+  `make -B MODULE=test_i2s|test_dsp|test_top`)
+- Model / script tests (~12 s): `.venv/bin/pytest model/ scripts/ -q`
+- Hard dependency: a sibling checkout of the B7 pedal at
+  `../tt26d-guitar-pedal` (tested with B7 1d9c5b8). `test/Makefile` compiles B7's RTL
+  for the I2S co-simulation (`test_i2s`) and `test/vectors.py` reads B7's
+  `test/audio_in.wav` (the riff used by `test_dsp`); the Makefile stops with
+  a clear message if it is missing.
+- Digital area on GF180 cells: `scripts/area_gf.sh codec_core src/codec_core.v src/i2s_slave.v src/decim.v src/dac_dsm.v src/mult.v` (docs/area.md)
+- ADC study (regenerates docs/study.md): `.venv/bin/python -m model.study`
+- FPGA build (iCE40 UP5K): `fpga/build.sh` (docs/fpga.md)
 - Harden the digital macro: `scripts/harden_macro.sh spike_core` (LibreLane 3.0.14, docker)
 - Assemble the top layout (Magic): `python3 scripts/assemble_top.py` -> `gds/`, `lef/`
 - Precheck (TT, local, no Nix): `scripts/precheck_local.sh`

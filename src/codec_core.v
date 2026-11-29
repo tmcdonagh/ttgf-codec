@@ -23,6 +23,27 @@
 // >= 40 ms on the LED.
 //
 // cfg_adc_ext crosses from a pin: 2-FF synchronizer.
+//
+// Analog-facing timing contract (Plans 2/3 design the loop against this;
+// edges are clk rising edges, div = the clk/4 counter):
+//   - adc_bit_int / adc_bit_ext are sampled on the clk edge where mod_clk
+//     FALLS (div 3 -> 0, the mod_ce cycle); adc_fb and adc_raw change on
+//     that same edge. The comparator must be settled before it.
+//   - dac_bit changes on the clk edge where mod_clk RISES (div 1 -> 2, two
+//     clk after mod_ce; see dac_dsm pipelining). Reclocking dac_bit with
+//     mod_clk rising therefore races: reclock on mod_clk falling or use
+//     clk.
+//   - mod_clk is held low in reset (div = 0).
+//   - Polarity everywhere: 1 = +full-scale feedback, 0 = -full-scale.
+//   - The comparator inputs are deliberately NOT synchronized: a 2-FF
+//     synchronizer would add 0.5 T of excess loop delay, breaking the
+//     bench loop (d = 0.36, docs/bench-fallback.md) and the SC phase plan.
+//     The analog side must instead meet setup/hold to the sampling edge.
+//   - uo[5] = mod_clk in the stub is needed by the FPGA/bench to decimate
+//     the raw stream on uo[3] (FR-8); keep a mod_clk tap in the real top.
+//   - The decimator rings (24 x 16 non-reset flops) rotate on every clk,
+//     even at idle: a continuous MCLK-rate substrate/supply aggressor next
+//     to the loop (plan guard rings / separate straps / differential loop).
 `default_nettype none
 
 module codec_core (

@@ -5,7 +5,7 @@ op-amp ADC loop (FR-7) and the external DAC filter (FR-10), with the
 codec's digital logic on one TT FPGA kit and the B7 pedal on the other.
 B7 is the I2S master, as it will be on the real pedal.
 
-- Codec image: `build/tt_um_tmcdonagh_codec.bin`, sha256 `4b01b4fb…22c3`
+- Codec image: `build/tt_um_tmcdonagh_codec.bin`, sha256 `d7d45b3f…8056`
   (rebuild with `fpga/build.sh`; pins in [docs/fpga.md](fpga.md)).
 - B7 image: `rev-b7a2.bin` (sha `92cdae61…`) on the existing B7 board, set up
   as in the sister bench doc
@@ -244,6 +244,9 @@ unused. Not done here.
 - Power the analog board **at the same time as** the FPGAs, or first.
   Otherwise the FPGA outputs back-power the 74HC74 through its input clamp
   diodes (the series resistors below limit that current).
+- **Wait about 0.2 s after powering the analog board** before releasing
+  reset / starting a measurement: R3V3 ramps slowly through the 1 Ω /
+  2200 µF filter, and the loop and the 74HC74 need it settled.
 
 ## Wiring
 
@@ -392,8 +395,10 @@ looks thin, add a little series R/C delay on the D lines, never on CLK.
 That is a unity-gain Sallen-Key low-pass (C1f to the output, C2f to ground)
 after a passive pole (R0, C0 at 34 kHz). The result is about 3rd order.
 The impedances are high on purpose: R0 = 10 kΩ keeps U2's data-correlated
-supply current small (see Power). The 47 kΩ Sallen-Key loads the pre-pole
-node only lightly.
+supply current small (see Power). The 47 kΩ Sallen-Key input does load the
+pre-pole node: it pulls the pre-pole corner by about 10 %, which is
+harmless here (the pole stays well above the Sallen-Key corner) but not
+negligible if you recompute the response.
 
 | Ref | FPGA (fs 24.4 kHz) | chip (fs 48 kHz) |
 |---|---|---|
@@ -420,7 +425,7 @@ datasheet and stock before ordering**.
 |---|---|---|---|---|
 | 1 | U1 | **MCP6024-I/P** (Microchip) | PDIP-14 | quad, 10 MHz GBW, 7 V/µs, RRIO, 2.5–5.5 V, ~8.7 nV/√Hz (verify). Drop-in for the spec's MCP6004-I/P (1 MHz, 0.6 V/µs: too slow, see model). Alt: MCP6294-E/P (10 MHz, 6.5 V/µs; verify DIP availability). TLV2374IN (3 MHz) is marginal |
 | 1 | U2 | **SN74HC74N** (TI) or 74HC74 any vendor | PDIP-14 | dual D-FF, reclock + Q//Q (required). CLK→Q ~18 ns at 3.3 V (verify). Try **SN74AC74N** / 74AHC74N too (faster, 6 ns; verify DIP): the edge-mismatch term varies by part, so it is worth swapping |
-| 1 | U3 | LP2950CZ-3.3 | TO-92 | 3.3 V LDO for A3V3. Pinout I believe is **1 = OUT, 2 = GND, 3 = IN** (flat face toward you, leads down). **Verify against the datasheet before soldering**: TO-92 regulators differ (78L33 is OUT/GND/IN the other way round) |
+| 1 | U3 | LP2950CZ-3.3 | TO-92 | 3.3 V LDO for A3V3. Pinout I believe is **1 = OUT, 2 = GND, 3 = IN** (flat face toward you, leads down). **Verify against the datasheet before soldering**. TO-92 78Lxx regulators (e.g. 78L33) use the same order (1 = OUT, 2 = GND, 3 = IN), but other TO-92 regulators differ, so check the datasheet of whatever part is used |
 | 1 | X1 | 12.500 MHz 3.3 V CMOS oscillator (optional, see Clock) | DIP-8/14 can | ≤ 5 ps rms jitter; or 25.000 MHz + a 74HC74 ÷2. 100 nF at its VDD pin |
 | 2 | | 14-pin DIP sockets | | |
 | 1 | C1 | 680 pF C0G 5 % (330 pF for the chip rate) | radial MLCC | |

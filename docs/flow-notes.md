@@ -278,3 +278,47 @@ When Thomas pushes plan-1 (or main), the template's workflows run
   Thomas); see the checklist above.
 - Analog layout will be drawn into this same top cell; `assemble_top.py` is
   the place where macro placement, routes and analog sub-cells get stitched.
+
+## Hand-off to Plans 2/3
+
+Things Plan 1 leaves for the analog (Plan 2) and top-level (Plan 3) work.
+
+Analog-facing timing contract of `codec_core` (also in the
+`src/codec_core.v` header; clk = MCLK, rising edges):
+
+- `adc_bit_int` / `adc_bit_ext` are sampled on the clk edge where `mod_clk`
+  falls (clk/4 divider 3 -> 0); `adc_fb` / `adc_raw` change on that same
+  edge.
+- `dac_bit` changes on the edge where `mod_clk` rises (divider 1 -> 2).
+  Reclocking it with `mod_clk` rising races; reclock on `mod_clk` falling
+  or with clk.
+- `mod_clk` is held low in reset. Polarity: 1 = +full-scale feedback.
+- The comparator inputs are deliberately unsynchronized: a 2-FF
+  synchronizer adds 0.5 T of excess loop delay, breaks the bench loop
+  (d = 0.36, docs/bench-fallback.md) and the SC phase plan.
+- `uo[5]` = `mod_clk` is needed for FPGA decimation of `uo[3]` (FR-8); the
+  real top must keep a `mod_clk` tap.
+- The decimator rings (24 x 16 non-reset flops) rotate every clk even at
+  idle: a continuous MCLK-rate substrate/supply aggressor next to the loop.
+- The DAC modulator runs from reset (idle 50 % stream until the first I2S
+  word), so `dac_bit` never sits at -FS.
+
+Open rulings and decisions:
+
+- R5: the spike top leaves `uo_out` / `uio_out` / `uio_oe` undriven; the
+  real top must drive all of them (codec_core or tie cells).
+- R21: `src/project.v` (the Task 1 spike top) and the digital stub
+  `src/tt_um_tmcdonagh_codec.v` share the module name; Plan 3 renames or
+  replaces the spike top.
+- R22(b): trial-harden `codec_core` (CTS, buffers, real utilization) before
+  committing to 2x2; the as-built 104.1k um^2 of cells leaves ~16 % digital
+  margin at m = 4 and ~8 % at m = 8 before CTS/buffers (+5-15 %), and the
+  m = 4 settling margin is thin (docs/area.md, docs/study.md).
+- R23: NRZ vs QRZ feedback code for the bench loop (edge-asymmetry ISI,
+  docs/bench-fallback.md) is a decision for Thomas.
+- Sub-clk STA on the I2S pads: BCLK/LRCLK/DIN are oversampled by clk; the
+  real top needs input/output delay constraints for the pads (SDOUT
+  changes on BCLK falling, B7 samples on rising).
+- `info.yaml` is still the spike's: `clock_hz: 0`, empty pinout,
+  `source_files` = the spike (`project.v`, `spike_core.v`). Plan 3 fills
+  these in.

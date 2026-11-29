@@ -13,9 +13,21 @@ from cocotb.triggers import ClockCycles, RisingEdge
 import vectors as V
 
 RIFF_S = float(os.environ.get("DSP_RIFF_S", "0.5"))   # riff length, seconds
+# The DAC modulator runs from reset as if a load of 0 had arrived, and the
+# bench records from its bit 0, so the first real load must come exactly
+# LEAD frames (LEAD * 128 mod_ce) in: mod_ce is on run clk 0, 4, 8, ... and
+# sample_load on clk load_at + 1 (+ k*512). load_at = 509 puts the first
+# load 2 clk before mod_ce 128; 511 puts it on mod_ce 128. The golden
+# stream is then dac_modulate(zeros(LEAD) ++ pcm).
+LEAD = 1
+LOAD_OFF_CE, LOAD_ON_CE = 509, 511
 
 
-async def run(dut, bits=None, pcm=None, ce_ph=1, load_at=37, extra_frames=0):
+def golden_dac_lead(pcm):
+    return V.golden_dac(np.concatenate([np.zeros(LEAD, np.int16), pcm]))
+
+
+async def run(dut, bits=None, pcm=None, ce_ph=1, load_at=LOAD_OFF_CE, extra_frames=0):
     """Reset, start the bench, wait for done. Returns (decim samples,
     clip flags, dac bits) as recorded by tb_dsp.v."""
     dut.rst_n.value = 0
@@ -23,7 +35,7 @@ async def run(dut, bits=None, pcm=None, ce_ph=1, load_at=37, extra_frames=0):
     dut.ce_ph.value = ce_ph
     dut.load_at.value = load_at
     dut.decim_on.value = int(bits is not None)
-    dut.dac_nbits.value = 0 if pcm is None else (len(pcm) + extra_frames) * V.OSR
+    dut.dac_nbits.value = 0 if pcm is None else (LEAD + len(pcm) + extra_frames) * V.OSR
     if bits is not None:
         V.write_bits("dsp_bits_in.txt", bits)
     if pcm is not None:
@@ -72,10 +84,11 @@ async def test_decim_bit_exact(dut):
 
 @cocotb.test()
 async def test_dac_bit_exact(dut):
-    """Riff PCM; RTL bitstream == dac_modulate(pcm) from the first load."""
+    """Riff PCM; RTL bitstream from reset == dac_modulate(zeros(LEAD) ++ pcm)
+    (the idle lead-in is the model's zero-input stream)."""
     pcm = V.riff(RIFF_S)
-    want = V.golden_dac(pcm)
-    _, _, got = await run(dut, pcm=pcm, load_at=37)    # load 2 clk off mod_ce
+    want = golden_dac_lead(pcm)
+    _, _, got = await run(dut, pcm=pcm, load_at=LOAD_OFF_CE)   # 2 clk off mod_ce
     assert len(got) == len(want), f"{len(got)} bits recorded, want {len(want)}"
     i = first_mismatch(got, want)
     assert i is None, f"bit {i} (sample {i // V.OSR}): rtl {got[i]} model {want[i]}"
@@ -114,10 +127,9 @@ async def test_dac_fullscale(dut):
     n_sine = int(os.environ.get("DSP_FS_SINE_SAMPLES", "2400"))   # 0.05 s
     full = V.fullscale_pcm()
     pcm = np.concatenate([full[:n_sq], full[2 * V.FS:2 * V.FS + n_sine]])
-    want = V.golden_dac(pcm)
-    # mod_ce is on run clk 0, 4, 8, ...; sample_load is on clk load_at + 1
-    # (+ k*512), so load_at = 63 puts every load on a mod_ce cycle
-    _, _, got = await run(dut, pcm=pcm, ce_ph=0, load_at=63)
+    want = golden_dac_lead(pcm)
+    # every load on a mod_ce cycle
+    _, _, got = await run(dut, pcm=pcm, ce_ph=0, load_at=LOAD_ON_CE)
     assert len(got) == len(want)
     i = first_mismatch(got, want)
     assert i is None, f"bit {i} (sample {i // V.OSR}): rtl {got[i]} model {want[i]}"
@@ -132,15 +144,15 @@ async def test_dac_loads_stop(dut):
     n, extra = 32, 12
     pcm = np.full(n, 30000, dtype=np.int16)
     pcm[: n // 2] = np.linspace(0, 30000, n // 2).astype(np.int16)
-    _, _, got = await run(dut, pcm=pcm, load_at=37, extra_frames=extra)
-    assert len(got) == (n + extra) * V.OSR
-    want = V.golden_dac(np.concatenate([pcm, [pcm[-1]], np.zeros(extra - 1, np.int16)]))
+    _, _, got = await run(dut, pcm=pcm, extra_frames=extra)
+    assert len(got) == (LEAD + n + extra) * V.OSR
+    want = golden_dac_lead(np.concatenate([pcm, [pcm[-1]], np.zeros(extra - 1, np.int16)]))
     i = first_mismatch(got, want)
     assert i is None, f"bit {i} (frame {i // V.OSR}): rtl {got[i]} model {want[i]}"
     umin, umax = int(dut.u_min.value.to_signed()), int(dut.u_max.value.to_signed())
     assert umax <= int(pcm[-1]) << 7 and umin >= 0, (umin, umax)
     assert umax == int(pcm[-1]) << 7                  # held, then ramped to 0
-    idle = got[(n + 4) * V.OSR:].reshape(-1, V.OSR)   # 2 frames to stop + ramp + settle
+    idle = got[(LEAD + n + 4) * V.OSR:].reshape(-1, V.OSR)   # 2 frames to stop + ramp + settle
     m = idle.mean(axis=1)
     assert np.all(np.abs(m - 0.5) <= 0.01), m
     assert longest_run(idle.ravel()) <= 4

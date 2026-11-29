@@ -32,28 +32,28 @@ Noiseless ceiling: **90.8 dB** at -6 dBFS (DR 97.1 dB). It is set by the archite
 
 Only points whose op-amp is big enough to settle in half a clock (0.1 % in 81 ns) are listed; smaller op-amps for that capacitor are physically invalid. m = op-amp size as multiples of the reference OTA (m x 15 uA, m x gm). m2 = second-integrator op-amp size (chosen automatically for settling). "m needed" is the settling minimum before rounding up to a power of two (a non-power-of-two op-amp, e.g. m = 6 for 1 pF, would save a little area).
 
-| c_samp | op-amp m (I) | m needed | m2 | caps um^2 | analog um^2 | SNR @-6 dBFS | DR (-60 dBFS) | noise 15-24 kHz | die needed (dig 136k / 145k / 164k) | fits |
-|---|---|---|---|---|---|---|---|---|---|---|
-| 20 fF | 4 (60 uA) | 3.5 | 4 | 396 | 27,621 | 73.7 dB | 79.6 dB | -84.2 dBFS | 255.0k / 269.3k / 300.5k | 3x2 |
-| 20 fF | 8 (120 uA) | 3.5 | 4 | 396 | 41,804 | 74.4 dB | 80.3 dB | -84.3 dBFS | 269.2k / 283.5k / 314.7k | 3x2 |
-| 20 fF | 16 (240 uA) | 3.5 | 4 | 396 | 70,171 | 74.7 dB | 80.8 dB | -84.3 dBFS | 297.6k / 311.8k / 343.1k | 3x2 |
-| 50 fF | 4 (60 uA) | 2.4 | 4 | 472 | 27,704 | 78.8 dB | 84.7 dB | -87.7 dBFS | 255.1k / 269.4k / 300.6k | 3x2 |
-| 50 fF | 8 (120 uA) | 2.4 | 4 | 472 | 41,888 | 79.2 dB | 85.2 dB | -88.0 dBFS | 269.3k / 283.6k / 314.8k | 3x2 |
-| 50 fF | 16 (240 uA) | 2.4 | 4 | 472 | 70,255 | 79.5 dB | 85.5 dB | -88.0 dBFS | 297.7k / 311.9k / 343.2k | 3x2 |
-| 100 fF | 4 (60 uA) | 2.2 | 4 | 622 | 27,869 | 82.2 dB | 88.1 dB | -89.6 dBFS | 255.3k / 269.5k / 300.8k | 3x2 |
-| 100 fF | 8 (120 uA) | 2.2 | 4 | 622 | 42,052 | 82.5 dB | 88.6 dB | -89.7 dBFS | 269.5k / 283.7k / 315.0k | 3x2 |
-| 100 fF | 16 (240 uA) | 2.2 | 4 | 622 | 70,419 | 82.7 dB | 88.8 dB | -89.5 dBFS | 297.8k / 312.1k / 343.3k | 3x2 |
-| 200 fF | 4 (60 uA) | 2.3 | 4 | 911 | 28,187 | 84.8 dB | 90.8 dB | -90.7 dBFS | 255.6k / 269.9k / 301.1k | 3x2 |
-| 200 fF | 8 (120 uA) | 2.3 | 4 | 911 | 42,370 | 85.0 dB | 91.1 dB | -90.8 dBFS | 269.8k / 284.0k / 315.3k | 3x2 |
-| 200 fF | 16 (240 uA) | 2.3 | 4 | 911 | 70,737 | 85.3 dB | 91.3 dB | -90.7 dBFS | 298.2k / 312.4k / 343.6k | 3x2 |
-| 500 fF | 4 (60 uA) | 3.3 | 4 | 1,958 | 29,338 | 87.3 dB | 93.3 dB | -91.2 dBFS | 256.8k / 271.0k / 302.2k | 3x2 |
-| 500 fF | 8 (120 uA) | 3.3 | 4 | 1,958 | 43,522 | 87.6 dB | 93.6 dB | -91.6 dBFS | 270.9k / 285.2k / 316.4k | 3x2 |
-| 500 fF | 16 (240 uA) | 3.3 | 4 | 1,958 | 71,889 | 87.8 dB | 93.5 dB | -91.3 dBFS | 299.3k / 313.6k / 344.8k | 3x2 |
-| 1000 fF | 8 (120 uA) | 5.3 | 4 | 3,697 | 45,435 | 88.7 dB | 94.5 dB | -91.5 dBFS | 272.9k / 287.1k / 318.3k | 3x2 |
-| 1000 fF | 16 (240 uA) | 5.3 | 4 | 3,697 | 73,802 | 88.9 dB | 94.5 dB | -91.6 dBFS | 301.2k / 315.5k / 346.7k | 3x2 |
-| 2000 fF | 16 (240 uA) | 9.3 | 4 | 7,096 | 77,540 | 89.5 dB | 95.2 dB | -91.9 dBFS | 305.0k / 319.2k / 350.4k | 3x2 (not at +20 %) |
+| c_samp | op-amp m (I) | m needed | m2 | caps um^2 | analog um^2 | SNR @-6 dBFS | DR (-60 dBFS) | noise 15-24 kHz | die needed, Task 4 dig 136k / 145k / 164k | fits (Task 4) | die needed, as-built dig 104.1k | fits (as-built) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 20 fF | 4 (60 uA) | 3.5 | 4 | 396 | 27,621 | 73.7 dB | 79.6 dB | -84.2 dBFS | 255.0k / 269.3k / 300.5k | 3x2 | 201.2k | 2x2 |
+| 20 fF | 8 (120 uA) | 3.5 | 4 | 396 | 41,804 | 74.4 dB | 80.3 dB | -84.3 dBFS | 269.2k / 283.5k / 314.7k | 3x2 | 215.3k | 2x2 |
+| 20 fF | 16 (240 uA) | 3.5 | 4 | 396 | 70,171 | 74.7 dB | 80.8 dB | -84.3 dBFS | 297.6k / 311.8k / 343.1k | 3x2 | 243.7k | 3x2 |
+| 50 fF | 4 (60 uA) | 2.4 | 4 | 472 | 27,704 | 78.8 dB | 84.7 dB | -87.7 dBFS | 255.1k / 269.4k / 300.6k | 3x2 | 201.2k | 2x2 |
+| 50 fF | 8 (120 uA) | 2.4 | 4 | 472 | 41,888 | 79.2 dB | 85.2 dB | -88.0 dBFS | 269.3k / 283.6k / 314.8k | 3x2 | 215.4k | 2x2 |
+| 50 fF | 16 (240 uA) | 2.4 | 4 | 472 | 70,255 | 79.5 dB | 85.5 dB | -88.0 dBFS | 297.7k / 311.9k / 343.2k | 3x2 | 243.8k | 3x2 |
+| 100 fF | 4 (60 uA) | 2.2 | 4 | 622 | 27,869 | 82.2 dB | 88.1 dB | -89.6 dBFS | 255.3k / 269.5k / 300.8k | 3x2 | 201.4k | 2x2 |
+| 100 fF | 8 (120 uA) | 2.2 | 4 | 622 | 42,052 | 82.5 dB | 88.6 dB | -89.7 dBFS | 269.5k / 283.7k / 315.0k | 3x2 | 215.6k | 2x2 |
+| 100 fF | 16 (240 uA) | 2.2 | 4 | 622 | 70,419 | 82.7 dB | 88.8 dB | -89.5 dBFS | 297.8k / 312.1k / 343.3k | 3x2 | 243.9k | 3x2 |
+| 200 fF | 4 (60 uA) | 2.3 | 4 | 911 | 28,187 | 84.8 dB | 90.8 dB | -90.7 dBFS | 255.6k / 269.9k / 301.1k | 3x2 | 201.7k | 2x2 |
+| 200 fF | 8 (120 uA) | 2.3 | 4 | 911 | 42,370 | 85.0 dB | 91.1 dB | -90.8 dBFS | 269.8k / 284.0k / 315.3k | 3x2 | 215.9k | 2x2 |
+| 200 fF | 16 (240 uA) | 2.3 | 4 | 911 | 70,737 | 85.3 dB | 91.3 dB | -90.7 dBFS | 298.2k / 312.4k / 343.6k | 3x2 | 244.3k | 3x2 |
+| 500 fF | 4 (60 uA) | 3.3 | 4 | 1,958 | 29,338 | 87.3 dB | 93.3 dB | -91.2 dBFS | 256.8k / 271.0k / 302.2k | 3x2 | 202.9k | 2x2 |
+| 500 fF | 8 (120 uA) | 3.3 | 4 | 1,958 | 43,522 | 87.6 dB | 93.6 dB | -91.6 dBFS | 270.9k / 285.2k / 316.4k | 3x2 | 217.1k | 2x2 |
+| 500 fF | 16 (240 uA) | 3.3 | 4 | 1,958 | 71,889 | 87.8 dB | 93.5 dB | -91.3 dBFS | 299.3k / 313.6k / 344.8k | 3x2 | 245.4k | 3x2 |
+| 1000 fF | 8 (120 uA) | 5.3 | 4 | 3,697 | 45,435 | 88.7 dB | 94.5 dB | -91.5 dBFS | 272.9k / 287.1k / 318.3k | 3x2 | 219.0k | 2x2 |
+| 1000 fF | 16 (240 uA) | 5.3 | 4 | 3,697 | 73,802 | 88.9 dB | 94.5 dB | -91.6 dBFS | 301.2k / 315.5k / 346.7k | 3x2 | 247.3k | 3x2 |
+| 2000 fF | 16 (240 uA) | 9.3 | 4 | 7,096 | 77,540 | 89.5 dB | 95.2 dB | -91.9 dBFS | 305.0k / 319.2k / 350.4k | 3x2 (not at +20 %) | 251.1k | 3x2 |
 
-Noiseless reference: SNR 90.8 dB, DR 97.1 dB, 15-24 kHz noise -92.5 dBFS. 2x2 die = 231,396 um^2, 3x2 = 350,009 um^2. "die needed" = digital cell area / 60% utilization + analog area, for the Task 4 as-built, central and +20 % digital estimates. Noise averaged over 3 seeds per point: expect about +-0.2 dB scatter.
+Noiseless reference: SNR 90.8 dB, DR 97.1 dB, 15-24 kHz noise -92.5 dBFS. 2x2 die = 231,396 um^2, 3x2 = 350,009 um^2. "die needed" = digital cell area / 60% utilization + analog area, for the Task 4 estimate, its central and +20 % values, and the Task 8 as-built codec_core (104,118 um^2, no CTS/buffers). Noise averaged over 3 seeds per point: expect about +-0.2 dB scatter.
 
 ### 15-24 kHz output noise floor
 
@@ -70,7 +70,7 @@ The column "noise 15-24 kHz" is the integrated PCM noise between 15 kHz and 24 k
 | Input buffer + reference buffer | 2 x op-amp at the first integrator's size, 2 x area(m1) | each must re-charge Cs every 81 ns, so they need the same speed as the integrator (raised from the brief's initial 2 x OTA after review). A large off-chip-style reference decap instead would be about +10k um^2 of MIM. |
 | Output stage | 1 x OTA = 2,149 um^2 | audio-rate, allowance |
 | Routing | +10% on all analog | brief allowance |
-| Digital | 136,454 um^2 cells (+-20 %, central ~145k) at 60% utilization | docs/area.md (Task 4) |
+| Digital | as-built codec_core 104,118 um^2 cells (Task 8; Task 4 estimate 136,454 +-20 %, central ~145k) at 60% utilization | docs/area.md |
 
 Caps sit on metal 4/5, so they could in principle stack over transistors; this study assumes they don't (conservative). Caps below 54.5 fF use the minimum MIM size (a MOM cap could be smaller, but the area is negligible either way).
 
@@ -104,11 +104,38 @@ If the integrators are continuous-time (CT, resistor + cap) instead: there is no
 
 ## Fitting the die
 
-**Update (Task 8, as-built digital):** `codec_core` measures **105,403 um^2** of cells (docs/area.md), 22.8 % below the 136,454 um^2 used in the paragraphs and tables below, which are kept as the Task 5 record. With 105.4k the 2x2 holds the digital plus analog at 60 % utilization for every point up to 1000 fF / m = 8 (die needed = 105.4k / 0.6 + analog): 500 fF / m = 4 needs 205.0k of 231.4k um^2 (utilization at which it just fits: 52 %); 500 fF / m = 8 needs 219.2k; 1000 fF / m = 8 needs 221.1k; 2000 fF / m = 16 (253.2k) still needs 3x2. At +20 % digital (126.5k) the 500 fF / m = 4 point needs 240.1k and misses the 2x2, so the 2x2 has about 13 % of digital margin at the chosen analog point. Everything below uses the Task 4 estimate.
+With no analog at all, the 2x2 holds 138.8k um^2 of digital cells at 60% utilization.
 
-With no analog at all, the 2x2 holds 138.8k um^2 of digital cells at 60% utilization. The as-built digital is 136,454 um^2, so 2x2 is effectively full before any analog is added. Every point in the table fits 3x2 with the as-built digital estimate; the table says which still fit at +20 %.
+**As built (Task 8):** `codec_core` measures **104,118 um^2** of cells (docs/area.md), 23.7% below the Task 4 estimate of 136,454 um^2. Die needed = 104.1k / 60% + analog:
 
-Digital area that would make 2x2 fit (60 % utilization), per analog point:
+| c_samp, m | analog um^2 | die needed | fits | max digital for 2x2 | digital margin |
+|---|---|---|---|---|---|
+| 20 fF, m=4 | 27,621 | 201.2k | 2x2 | 122.3k | +17.4% |
+| 20 fF, m=8 | 41,804 | 215.3k | 2x2 | 113.8k | +9.3% |
+| 20 fF, m=16 | 70,171 | 243.7k | 3x2 | 96.7k | -7.1% |
+| 50 fF, m=4 | 27,704 | 201.2k | 2x2 | 122.2k | +17.4% |
+| 50 fF, m=8 | 41,888 | 215.4k | 2x2 | 113.7k | +9.2% |
+| 50 fF, m=16 | 70,255 | 243.8k | 3x2 | 96.7k | -7.1% |
+| 100 fF, m=4 | 27,869 | 201.4k | 2x2 | 122.1k | +17.3% |
+| 100 fF, m=8 | 42,052 | 215.6k | 2x2 | 113.6k | +9.1% |
+| 100 fF, m=16 | 70,419 | 243.9k | 3x2 | 96.6k | -7.2% |
+| 200 fF, m=4 | 28,187 | 201.7k | 2x2 | 121.9k | +17.1% |
+| 200 fF, m=8 | 42,370 | 215.9k | 2x2 | 113.4k | +8.9% |
+| 200 fF, m=16 | 70,737 | 244.3k | 3x2 | 96.4k | -7.4% |
+| 500 fF, m=4 | 29,338 | 202.9k | 2x2 | 121.2k | +16.4% |
+| 500 fF, m=8 | 43,522 | 217.1k | 2x2 | 112.7k | +8.3% |
+| 500 fF, m=16 | 71,889 | 245.4k | 3x2 | 95.7k | -8.1% |
+| 1000 fF, m=8 | 45,435 | 219.0k | 2x2 | 111.6k | +7.2% |
+| 1000 fF, m=16 | 73,802 | 247.3k | 3x2 | 94.6k | -9.2% |
+| 2000 fF, m=16 | 77,540 | 251.1k | 3x2 | 92.3k | -11.3% |
+
+Digital margin = max digital cells for 2x2 / as-built - 1. The as-built number has no clock tree or P&R buffers, which typically add 5%-15%. 2x2 die = 231,396 um^2.
+
+### Task 4 record (estimate, superseded)
+
+With the Task 4 estimate of 136,454 um^2, 2x2 was effectively full before any analog was added; every point fit 3x2 (the sweep table's Task 4 columns say which still fit at +20 %).
+
+Digital area that would have made 2x2 fit (60 % utilization) against the Task 4 estimate, per analog point:
 
 | c_samp, m | analog um^2 | max digital cells for 2x2 | reduction needed vs 136k / 145k |
 |---|---|---|---|
@@ -120,18 +147,19 @@ Digital area that would make 2x2 fit (60 % utilization), per analog point:
 | 1000 fF, m=8 | 45,435 | 111,576 | 18% / 23% |
 | 2000 fF, m=16 | 77,540 | 92,314 | 32% / 36% |
 
-(Smallest valid op-amp for each cap shown.) Task 7's levers are non-reset flops for the delay lines (860 dffrnq flops are 47 % of the digital), circulating HB storage instead of muxed taps, and one shared accumulator. Utilization is the other lever: at 70 % instead of 60 %, the 2x2 holds about 162.0k um^2 of cells before analog.
+(Smallest valid op-amp for each cap shown.) Task 7's levers were non-reset flops for the delay lines (860 dffrnq flops are 47 % of the digital), circulating HB storage instead of muxed taps, and one shared accumulator. Utilization is the other lever: at 70 % instead of 60 %, the 2x2 holds about 162.0k um^2 of cells before analog.
 
 ## Risks / what Plan 2 must confirm in ngspice
 
 - This is a behavioural model only (float loop, noise sources added at the input, settling as a pass/fail rule). Plan 2 must simulate the real integrators: settling and slew in 81 ns with the real op-amp, and op-amp noise including flicker (.noise).
-- Substrate and supply coupling: about 136k um^2 of switching digital sits beside a single-ended loop. Fully differential integrators are the main defence; otherwise guard rings, separate analog supply/ground straps, and on-chip analog decaps are needed (not in the area budget beyond the 10 % routing).
+- Substrate and supply coupling: about 104k um^2 of switching digital (the decimator rings rotate every clk even at idle) sits beside a single-ended loop. Fully differential integrators are the main defence; otherwise guard rings, separate analog supply/ground straps, and on-chip analog decaps are needed (not in the area budget beyond the 10 % routing).
 - Mid-rail / VCM noise adds straight to the input in a single-ended design: the mid-rail reference needs its own filtering and noise budget (VREF_NOISE here covers only the +-Vref feedback).
 - Input buffer and reference buffer must settle the Cs charge every 81 ns; their sizing above is an allowance, not a design.
 - Slew rate of the first op-amp is not checked.
+- The 2x2 conclusion is fragile. The recommended m = 4 first op-amp has a thin settling margin: m needed 3.35, so m = 4 is only 19% above the minimum, from a linear (small-signal) settling rule only; slew is unchecked and the switch non-overlap gaps eat into the 81 ns half-period. If Plan 2 needs m = 8, the 2x2 cell limit becomes 0.6 x (231,396 - 43,522) = 112.7k vs 104.1k as-built (about 8% margin before CTS/buffers, which add 5%-15%). Trial-harden codec_core (ruling R22b) before committing to 2x2.
 - Idle tones: a 1-bit 2nd-order loop has idle tones near DC/small inputs; the -60 dBFS DR measurement sees some of them, but a dither/idle-channel check on the real design is needed.
 - Flicker corner unvalidated (see sensitivity table); chopping is the contingency.
 
 ## Recommendation
 
-(Task 8: with the as-built 105.4k digital the 2x2 fits this point, see "Fitting the die".) Target **c_samp = 500 fF with an op-amp of m = 4 (60 uA)** for the first integrator (second integrator m = 4). The model gives 87.3 dB SNR at -6 dBFS and 93.3 dB dynamic range, 8 dB above the 85 dB bench pass mark (target was DR >= 91 dB, 6 dB of margin) and within 3.5 dB of the noiseless ceiling, for about 29,338 um^2 of analog including allowances. Going bigger buys little because the 1-bit modulator and 16-bit output already limit the result, and a bigger op-amp costs three times over (integrator + input buffer + reference buffer); going smaller saves almost no area (the caps are a small part) but loses ~2.5 dB at 200 fF. With a pessimistic 100 kHz flicker corner this point drops to 90.2 dB DR, still above the pass mark; chopping the first op-amp is the contingency, not upsizing. This point fits 3x2 comfortably (die needed 256.8k of 350.0k um^2; 302.2k even with the digital at 163.7k). It fits 2x2 only if the digital comes down to about 121,235 um^2 of cells (11% below the as-built estimate) or packs denser than 60 %, which is exactly what Task 7 will try; the analog is not the problem, the digital is. So: pick this analog point now, plan on 3x2, and drop to 2x2 only if Task 7's shrink lands. Plan 2 must confirm in ngspice: first op-amp settling/slew and flicker noise, buffer/reference settling, and (strongly suggested) a fully differential loop for substrate/supply rejection next to the digital.
+Target **c_samp = 500 fF with an op-amp of m = 4 (60 uA)** for the first integrator (second integrator m = 4). The model gives 87.3 dB SNR at -6 dBFS and 93.3 dB dynamic range, 8 dB above the 85 dB bench pass mark (target was DR >= 91 dB, 6 dB of margin) and within 3.5 dB of the noiseless ceiling, for about 29,338 um^2 of analog including allowances. Going bigger buys little because the 1-bit modulator and 16-bit output already limit the result, and a bigger op-amp costs three times over (integrator + input buffer + reference buffer); going smaller saves almost no area (the caps are a small part) but loses ~2.5 dB at 200 fF. With a pessimistic 100 kHz flicker corner this point drops to 90.2 dB DR, still above the pass mark; chopping the first op-amp is the contingency, not upsizing. With the as-built digital (104,118 um^2 of cells) this point **fits 2x2**: die needed 202.9k of 231.4k um^2 at 60% utilization (it would still fit at a utilization as low as 52%); the 2x2 holds up to 121.2k of cells here, a digital margin of 16.4% before clock tree and P&R buffers (5%-15%). That margin is thin and shrinks to single digits if the first op-amp has to double (see Risks), so trial-harden codec_core (R22b) before committing to 2x2; 3x2 (350.0k um^2) remains the fallback. Plan 2 must confirm in ngspice: first op-amp settling/slew and flicker noise, buffer/reference settling, and (strongly suggested) a fully differential loop for substrate/supply rejection next to the digital.

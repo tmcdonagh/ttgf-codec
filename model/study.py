@@ -59,10 +59,16 @@ MIM_MIN_SIDE = 5.0
 MIM_OVH_UM = 2.4           # per side length: 2 x 0.6 overlap + 1.2 spacing
 MIM_C_MIN = (MIM_AREA_FF_UM2 * 25 + MIM_PERI_FF_UM * 20) * 1e-15  # 54.5 fF
 
-# Task 4 (docs/area.md)
-DIG_AS_BUILT = 136_454
+# Digital cell area (docs/area.md).  DIG_TASK4 / DIG_CENTRAL / DIG_HIGH are
+# the Task 4 early estimate (kept as the Task 5 record); DIG_CODEC_CORE is
+# the as-built `codec_core` (Task 8, re-measured at the final review after
+# the dac_dsm run-from-reset change; generic yosys flow, no CTS/buffers) and
+# drives the fit and the recommendation.
+DIG_TASK4 = 136_454
 DIG_CENTRAL = 145_000
-DIG_HIGH = DIG_AS_BUILT * 1.2
+DIG_HIGH = DIG_TASK4 * 1.2
+DIG_CODEC_CORE = 104_118
+CTS_BUF = (0.05, 0.15)     # P&R buffers + clock tree, fraction of cells
 DIG_UTIL = 0.60
 DIE_2X2 = 711.20 * 325.36
 DIE_3X2 = 1075.76 * 325.36
@@ -247,6 +253,35 @@ def dig_max_2x2(analog):
     return DIG_UTIL * (DIE_2X2 - analog)
 
 
+def fit_as_built(analog):
+    need = die_needed(analog, DIG_CODEC_CORE)
+    return "2x2" if need <= DIE_2X2 else "3x2" if need <= DIE_3X2 else "no"
+
+
+def fit_text(a, dm):
+    """Recommendation sentence on the die, from the as-built digital."""
+    need = die_needed(a, DIG_CODEC_CORE)
+    margin = dm / DIG_CODEC_CORE - 1
+    if need <= DIE_2X2:
+        util = DIG_CODEC_CORE / (DIE_2X2 - a)
+        return (f"With the as-built digital ({DIG_CODEC_CORE:,} um^2 of "
+                f"cells) this point **fits 2x2**: die needed "
+                f"{fmt_k(need)} of {fmt_k(DIE_2X2)} um^2 at "
+                f"{DIG_UTIL:.0%} utilization (it would still fit at a utilization "
+                f"as low as {util:.0%}); "
+                f"the 2x2 holds up to {fmt_k(dm)} of cells here, a digital "
+                f"margin of {margin:.1%} before clock tree and P&R buffers "
+                f"({CTS_BUF[0]:.0%}-{CTS_BUF[1]:.0%}). That margin is thin "
+                "and shrinks to single digits if the first op-amp has to "
+                "double (see Risks), so trial-harden codec_core (R22b) "
+                "before committing to 2x2; 3x2 "
+                f"({fmt_k(DIE_3X2)} um^2) remains the fallback.")
+    return (f"With the as-built digital ({DIG_CODEC_CORE:,} um^2 of cells) "
+            f"this point needs {fmt_k(need)} um^2 and does not fit 2x2 "
+            f"({fmt_k(DIE_2X2)}; the 2x2 holds only {fmt_k(dm)} of cells "
+            f"here, {margin:.1%}); plan on 3x2 ({fmt_k(DIE_3X2)} um^2).")
+
+
 def run():
     ideal = measure(NoiseParams()) + (measure_dr(NoiseParams()),)
     rows = []
@@ -403,25 +438,29 @@ def report(ideal, rows, path_md, png_name, sens=()):
       "minimum before rounding up to a power of two (a non-power-of-two "
       "op-amp, e.g. m = 6 for 1 pF, would save a little area).\n")
     w("| c_samp | op-amp m (I) | m needed | m2 | caps um^2 | analog um^2 | SNR @-6 dBFS | "
-      "DR (-60 dBFS) | noise 15-24 kHz | die needed (dig 136k / 145k / 164k) | fits |")
-    w("|---|---|---|---|---|---|---|---|---|---|---|")
+      f"DR (-60 dBFS) | noise 15-24 kHz | die needed, Task 4 dig 136k / 145k / 164k | fits (Task 4) "
+      f"| die needed, as-built dig {fmt_k(DIG_CODEC_CORE)} | fits (as-built) |")
+    w("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     for d, s, hf in rows:
         a = d.analog_area
-        need = [die_needed(a, dg) for dg in (DIG_AS_BUILT, DIG_CENTRAL,
+        need = [die_needed(a, dg) for dg in (DIG_TASK4, DIG_CENTRAL,
                                               DIG_HIGH)]
         fit = ("2x2" if need[0] <= DIE_2X2 else
                "3x2" if need[2] <= DIE_3X2 else
                "3x2 (not at +20 %)" if need[0] <= DIE_3X2 else "no")
+        nb = die_needed(a, DIG_CODEC_CORE)
         w(f"| {d.c * 1e15:.0f} fF | {d.m1} ({d.m1 * 15} uA) | "
           f"{d.m_req(1):.1f} | {d.m2} | "
           f"{d.cap_area:,.0f} | {a:,.0f} | {s:.1f} dB | {d.dr:.1f} dB | "
-          f"{hf:.1f} dBFS | {' / '.join(fmt_k(n) for n in need)} | {fit} |")
+          f"{hf:.1f} dBFS | {' / '.join(fmt_k(n) for n in need)} | {fit} | "
+          f"{fmt_k(nb)} | {fit_as_built(a)} |")
     w("")
     w(f"Noiseless reference: SNR {ideal[0]:.1f} dB, DR {ideal[2]:.1f} dB, 15-24 kHz noise "
       f"{ideal[1]:.1f} dBFS. 2x2 die = {DIE_2X2:,.0f} um^2, 3x2 = "
       f"{DIE_3X2:,.0f} um^2. \"die needed\" = digital cell area / "
-      f"{DIG_UTIL:.0%} utilization + analog area, for the Task 4 as-built, "
-      f"central and +20 % digital estimates. Noise averaged over "
+      f"{DIG_UTIL:.0%} utilization + analog area, for the Task 4 estimate, "
+      f"its central and +20 % values, and the Task 8 as-built codec_core "
+      f"({DIG_CODEC_CORE:,} um^2, no CTS/buffers). Noise averaged over "
       f"{len(SEEDS)} seeds per point: expect about +-0.2 dB scatter.\n")
 
     w("### 15-24 kHz output noise floor\n")
@@ -474,8 +513,9 @@ def report(ideal, rows, path_md, png_name, sens=()):
     w(f"| Output stage | 1 x OTA = {OTA_AREA:,.0f} um^2 | audio-rate, "
       "allowance |")
     w(f"| Routing | +{ROUTING:.0%} on all analog | brief allowance |")
-    w(f"| Digital | {DIG_AS_BUILT:,} um^2 cells (+-20 %, central ~145k) at "
-      f"{DIG_UTIL:.0%} utilization | docs/area.md (Task 4) |")
+    w(f"| Digital | as-built codec_core {DIG_CODEC_CORE:,} um^2 cells (Task 8; "
+      f"Task 4 estimate {DIG_TASK4:,} +-20 %, central ~145k) at "
+      f"{DIG_UTIL:.0%} utilization | docs/area.md |")
     w("")
     w("Caps sit on metal 4/5, so they could in principle stack over "
       "transistors; this study assumes they don't (conservative). Caps "
@@ -572,12 +612,30 @@ def report(ideal, rows, path_md, png_name, sens=()):
     w("## Fitting the die\n")
     d0 = dig_max_2x2(0)
     w(f"With no analog at all, the 2x2 holds {fmt_k(d0)} um^2 of digital "
-      f"cells at {DIG_UTIL:.0%} utilization. The as-built digital is "
-      f"{DIG_AS_BUILT:,} um^2, so 2x2 is effectively full before any analog "
-      "is added. Every point in the table fits 3x2 with the as-built "
-      "digital estimate; the table says which still fit at +20 %.\n")
-    w("Digital area that would make 2x2 fit (60 % utilization), per analog "
-      "point:\n")
+      f"cells at {DIG_UTIL:.0%} utilization.\n")
+    w(f"**As built (Task 8):** `codec_core` measures **{DIG_CODEC_CORE:,} "
+      f"um^2** of cells (docs/area.md), {1 - DIG_CODEC_CORE / DIG_TASK4:.1%} "
+      f"below the Task 4 estimate of {DIG_TASK4:,} um^2. Die needed = "
+      f"{fmt_k(DIG_CODEC_CORE)} / {DIG_UTIL:.0%} + analog:\n")
+    w("| c_samp, m | analog um^2 | die needed | fits | max digital for 2x2 "
+      "| digital margin |")
+    w("|---|---|---|---|---|---|")
+    for d, s, _ in rows:
+        a = d.analog_area
+        dm = dig_max_2x2(a)
+        w(f"| {d.c * 1e15:.0f} fF, m={d.m1} | {a:,.0f} | "
+          f"{fmt_k(die_needed(a, DIG_CODEC_CORE))} | {fit_as_built(a)} | "
+          f"{fmt_k(dm)} | {dm / DIG_CODEC_CORE - 1:+.1%} |")
+    w("")
+    w(f"Digital margin = max digital cells for 2x2 / as-built - 1. The "
+      f"as-built number has no clock tree or P&R buffers, which typically "
+      f"add {CTS_BUF[0]:.0%}-{CTS_BUF[1]:.0%}. 2x2 die = {DIE_2X2:,.0f} um^2.\n")
+    w("### Task 4 record (estimate, superseded)\n")
+    w(f"With the Task 4 estimate of {DIG_TASK4:,} um^2, 2x2 was effectively "
+      "full before any analog was added; every point fit 3x2 (the sweep "
+      "table's Task 4 columns say which still fit at +20 %).\n")
+    w("Digital area that would have made 2x2 fit (60 % utilization) against "
+      "the Task 4 estimate, per analog point:\n")
     w("| c_samp, m | analog um^2 | max digital cells for 2x2 | reduction "
       "needed vs 136k / 145k |")
     w("|---|---|---|---|")
@@ -589,9 +647,9 @@ def report(ideal, rows, path_md, png_name, sens=()):
         a = d.analog_area
         dm = dig_max_2x2(a)
         w(f"| {d.c * 1e15:.0f} fF, m={d.m1} | {a:,.0f} | {dm:,.0f} | "
-          f"{(1 - dm / DIG_AS_BUILT):.0%} / {(1 - dm / DIG_CENTRAL):.0%} |")
+          f"{(1 - dm / DIG_TASK4):.0%} / {(1 - dm / DIG_CENTRAL):.0%} |")
     w("")
-    w("(Smallest valid op-amp for each cap shown.) Task 7's levers are "
+    w("(Smallest valid op-amp for each cap shown.) Task 7's levers were "
       "non-reset flops for the delay lines (860 dffrnq flops are 47 % of the "
       "digital), circulating HB storage instead of muxed taps, and one "
       "shared accumulator. Utilization is the other lever: at 70 % instead "
@@ -603,8 +661,9 @@ def report(ideal, rows, path_md, png_name, sens=()):
       "added at the input, settling as a pass/fail rule). Plan 2 must "
       "simulate the real integrators: settling and slew in 81 ns with the "
       "real op-amp, and op-amp noise including flicker (.noise).")
-    w(f"- Substrate and supply coupling: about {DIG_AS_BUILT // 1000}k um^2 "
-      "of switching digital sits beside a single-ended loop. Fully "
+    w(f"- Substrate and supply coupling: about {DIG_CODEC_CORE // 1000}k um^2 "
+      "of switching digital (the decimator rings rotate every clk even at "
+      "idle) sits beside a single-ended loop. Fully "
       "differential integrators are the main defence; otherwise guard "
       "rings, separate analog supply/ground straps, and on-chip analog "
       "decaps are needed (not in the area budget beyond the 10 % routing).")
@@ -614,6 +673,23 @@ def report(ideal, rows, path_md, png_name, sens=()):
     w("- Input buffer and reference buffer must settle the Cs charge "
       "every 81 ns; their sizing above is an allowance, not a design.")
     w("- Slew rate of the first op-amp is not checked.")
+    if pick:
+        pd_ = pick[0]
+        w(f"- The 2x2 conclusion is fragile. The recommended m = {pd_.m1} "
+          f"first op-amp has a thin settling margin: m needed "
+          f"{pd_.m_req(1):.2f}, so m = {pd_.m1} is only "
+          f"{pd_.m1 / pd_.m_req(1) - 1:.0%} above the minimum, "
+          "from a linear (small-signal) settling rule only; slew is "
+          "unchecked and the switch non-overlap gaps eat into the "
+          f"{T_HALF * 1e9:.0f} ns half-period. If Plan 2 needs m = "
+          f"{2 * pd_.m1}, the 2x2 cell limit becomes {DIG_UTIL:.1f} x "
+          f"({DIE_2X2:,.0f} - {Design(pd_.c, 2 * pd_.m1).analog_area:,.0f}) "
+          f"= {fmt_k(dig_max_2x2(Design(pd_.c, 2 * pd_.m1).analog_area))} vs "
+          f"{fmt_k(DIG_CODEC_CORE)} as-built (about "
+          f"{dig_max_2x2(Design(pd_.c, 2 * pd_.m1).analog_area) / DIG_CODEC_CORE - 1:.0%} "
+          f"margin before CTS/buffers, which add {CTS_BUF[0]:.0%}-"
+          f"{CTS_BUF[1]:.0%}). Trial-harden codec_core (ruling R22b) before "
+          "committing to 2x2.")
     w("- Idle tones: a 1-bit 2nd-order loop has idle tones near DC/small "
       "inputs; the -60 dBFS DR measurement sees some of them, but a "
       "dither/idle-channel check on the real design is needed.")
@@ -641,16 +717,9 @@ def report(ideal, rows, path_md, png_name, sens=()):
           f"{FC_PESSIMISTIC / 1e3:.0f} kHz flicker corner this point drops to "
           f"{next((x.dr for x, _ in sens if x.c == d.c and x.m1 == d.m1), float('nan')):.1f} dB DR, "
           "still above the pass mark; chopping the first op-amp is the "
-          "contingency, not upsizing. This point "
-          f"fits 3x2 comfortably (die needed {fmt_k(die_needed(a, DIG_AS_BUILT))} "
-          f"of {fmt_k(DIE_3X2)} um^2; {fmt_k(die_needed(a, DIG_HIGH))} even with "
-          f"the digital at {fmt_k(DIG_HIGH)}). It fits 2x2 only if the digital comes down to "
-          f"about {dm:,.0f} um^2 of cells "
-          f"({(1 - dm / DIG_AS_BUILT):.0%} below the as-built estimate) "
-          "or packs denser than 60 %, which is exactly what Task 7 will "
-          "try; the analog is not the problem, the digital is. So: pick this "
-          "analog point now, plan on 3x2, and drop to 2x2 only if Task 7's "
-          "shrink lands. Plan 2 must confirm in ngspice: first op-amp "
+          "contingency, not upsizing. "
+          + fit_text(a, dm) +
+          " Plan 2 must confirm in ngspice: first op-amp "
           "settling/slew and flicker noise, buffer/reference settling, "
           "and (strongly suggested) a fully differential loop for "
           "substrate/supply rejection next to the digital.\n")

@@ -35,7 +35,7 @@ loop needs the 3/4 input scale below to survive a +-32767 square wave).
 
 Integrator widths: with the 3/4 scale and a +-32767 100 Hz square the
 measured peaks are |v1| ~ 1.1e7 (< 2**24, V1_BITS=26 gives 2 bits of
-headroom to 2**25) and |v2| ~ 3.4e7 (< 2**25, V2_BITS=28 gives 2 bits to
+headroom to 2**25) and |v2| ~ 3.4e7 (< 2**26, V2_BITS=28 gives 1 bit to
 2**27); the clamps are never reached in the shipped configuration.  Without
 the 3/4 scale the same stimulus drives v2 into its clamp (test_clamp_*).
 

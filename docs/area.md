@@ -50,17 +50,30 @@ Cheap area levers for the real RTL:
 - Circulating or fixed-pointer HB storage instead of muxed taps.
 - One shared accumulator across HB1 and HB2.
 
-## As built (Task 8: `codec_core`, real RTL)
+## As built (Task 8: `codec_core`, real RTL; re-measured at the final review)
 
 `scripts/area_gf.sh codec_core src/codec_core.v src/i2s_slave.v src/decim.v src/dac_dsm.v src/mult.v` (same generic flow, flattened):
 
 | Block | um^2 |
 |---|---|
 | `decim` (CIC3 + HB1/HB2 + rings, includes its `codec_mult` 6,847) | 71,335 |
-| `dac_dsm` | 26,742 |
+| `dac_dsm` (`scripts/area_gf.sh dac_dsm src/dac_dsm.v`) | 26,555 |
 | `i2s_slave` | 6,032 |
-| `codec_core` glue (clk/4 divider, cfg sync, modulator bit, 11-bit clip counter) | ~1,293 |
-| **`codec_core` total** | **105,403** |
+| `codec_core` glue (clk/4 divider, cfg sync, modulator bit, 11-bit clip counter), by difference | ~196 |
+| **`codec_core` total** | **104,118** |
 
-That is **22.8 % below the 136,454 um^2 estimate** (the Task 7 levers worked: non-reset ring flops, one shared multiplier, polyphase storage; 519 dffq + 294 dffrnq + 8 dffsnq).
-Budget arithmetic with the 2x2 die of 231,396 um^2: cells alone are 45.6 % of the 2x2 (30.1 % of the 3x2); at 60 % utilization the macro is 175.7k um^2 = 75.9 % of the 2x2, leaving about 55.7k um^2 for analog and routing. The 2x2 needs at most ~121.2k um^2 of cells (500 fF, m = 4 analog), so there is ~15.8k um^2 (13 %) of margin. At +20 % (126.5k) it still fits at 60 % utilization only if the analog is below ~20k um^2; plan on the 2x2 with 3x2 as the fallback. Place-and-route buffers/CTS are still not included.
+Final-review change: `dac_dsm` now runs from reset (the `run` flag is gone, `ncnt` resets to 256 so the first mod_ce is a silent load of 0), so the DAC idles at the 50 % stream instead of -FS before the first I2S word. That moved `dac_dsm` from 26,742 to 26,555 um^2 and `codec_core` from 105,403 to 104,118 um^2 (the flattened total dropped by more than the block, so the "glue by difference" figure is only indicative: yosys/abc optimise across the flattened hierarchy). Flops: 519 dffq + 290 dffrnq + 9 dffsnq.
+
+That is **23.7 % below the 136,454 um^2 estimate** (the Task 7 levers worked: non-reset ring flops, one shared multiplier, polyphase storage).
+Budget arithmetic with the 2x2 die of 231,396 um^2: cells alone are 45.0 % of the 2x2 (29.7 % of the 3x2); at 60 % utilization the macro is 173.5k um^2 = 75.0 % of the 2x2, leaving about 57.9k um^2 for analog and routing.
+
+Margin (digital margin = max cells for 2x2 at 60 % utilization / as-built - 1):
+
+| Analog point (docs/study.md) | analog um^2 | max cells for 2x2 = 0.6 x (231,396 - analog) | margin |
+|---|---|---|---|
+| 500 fF, m = 4 (recommended) | 29,338 | 121.2k | +17.1k um^2, **16.4 %** |
+| 500 fF, m = 8 (if Plan 2 needs a bigger first op-amp) | 43,522 | 112.7k | +8.6k um^2, **8.3 %** |
+
+Place-and-route buffers and the clock tree are not included and typically add 5-15 %, so at m = 8 the margin is about gone, and even at m = 4 it is modest. The m = 4 settling margin is itself thin (m = 4 is only ~19 % above the 3.35 settling minimum, linear settling only, slew unchecked, and the switch non-overlap gaps eat into the 81 ns half-period), so m = 8 is a real possibility. At +20 % digital (124.9k) the 2x2 fits at 60 % utilization only if the analog is below ~23.2k um^2.
+
+**Recommendation:** trial-harden `codec_core` (ruling R22b: real CTS, buffers and achievable utilization) before committing to 2x2; plan on the 2x2 with 3x2 as the fallback.

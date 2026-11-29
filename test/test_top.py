@@ -7,6 +7,7 @@ import sys
 import cocotb
 import numpy as np
 from cocotb.clock import Clock
+from cocotb.handle import Force, Release
 from cocotb.triggers import ClockCycles, RisingEdge
 
 from i2s_master import I2SMaster
@@ -200,3 +201,67 @@ async def test_cfg_switch_live(dut):
     snr = snr_db_pcm(pcm, f0, FS)
     dut._log.info(f"after switching: SNR {snr:.2f} dB")
     assert snr >= 90.0, f"SNR {snr:.2f} dB"
+
+
+def longest_run(bits):
+    edges = np.flatnonzero(np.diff(bits)) + 1
+    idx = np.concatenate(([0], edges, [len(bits)]))
+    return int(np.max(np.diff(idx)))
+
+
+@cocotb.test()
+async def test_dac_idle_from_reset(dut):
+    """I2S master stopped (no BCLK/LRCLK ever): from reset uo[2] is the idle
+    50 % stream (zero input), not a constant -FS: mean 0.5 +- 0.01 per frame,
+    longest equal-bit run <= 8."""
+    cocotb.start_soon(Clock(dut.clk, 40.69, unit="ns").start())
+    dut.rst_n.value = 0
+    dut.bclk.value = 0
+    dut.lrclk.value = 0
+    dut.sdin.value = 0
+    dut.cfg_ext.value = 1
+    dut.ext.value = 0
+    await ClockCycles(dut.clk, 20)
+    dut.rst_n.value = 1
+    bits = []
+    for _ in range(64 * OSR):                         # 64 frames
+        await RisingEdge(dut.mod_clk)
+        v = dut.dac_bit.value
+        bits.append(int(v) if v.is_resolvable else -1)
+    arr = np.array(bits, dtype=np.int8)
+    assert (arr >= 0).all(), "X/Z on uo[2]"
+    m = arr.reshape(-1, OSR).mean(axis=1)
+    run = longest_run(arr)
+    dut._log.info(f"idle DAC from reset: frame means {m.min():.3f}..{m.max():.3f}, "
+                  f"longest run {run}")
+    assert np.all(np.abs(m - 0.5) <= 0.01), m
+    assert run <= 8, f"longest run {run}"
+
+
+@cocotb.test()
+async def test_cfg_mux(dut):
+    """ui[4] really selects the comparator: with adc_bit_int forced to the
+    opposite of ui[3], cfg = 0 -> uo[3] follows adc_bit_int, cfg = 1 ->
+    uo[3] follows ui[3] (after the 2-FF sync + one mod_ce)."""
+    cocotb.start_soon(Clock(dut.clk, 40.69, unit="ns").start())
+    dut.rst_n.value = 0
+    dut.cfg_ext.value = 0
+    dut.ext.value = 0
+    await ClockCycles(dut.clk, 20)
+    dut.rst_n.value = 1
+    core = dut.u_top.u_core
+    try:
+        for ext in (0, 1):
+            dut.ext.value = ext
+            core.adc_bit_int.value = Force(1 - ext)
+            for cfg, want in ((0, 1 - ext), (1, ext), (0, 1 - ext)):
+                dut.cfg_ext.value = cfg
+                await ClockCycles(dut.clk, 2 + 4 + 2)   # sync + mod_ce + margin
+                for _ in range(16):                   # stays there
+                    await RisingEdge(dut.clk)
+                    got = dut.raw.value
+                    assert got.is_resolvable and int(got) == want, \
+                        f"ui[3]={ext} int={1 - ext} cfg={cfg}: uo[3]={got}, want {want}"
+                    assert int(dut.fb.value) == want
+    finally:
+        core.adc_bit_int.value = Release()

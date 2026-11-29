@@ -5,15 +5,15 @@ with `~/tools/tt/fpga/tt_fpga_fabricfoxv2.pcf`, `icepack`). Seed defaults to 10 
 Output `build/tt_um_tmcdonagh_codec.bin` (untracked; `build/` is gitignored).
 `src/project.v` (Task-1 structural analog spike top) defines the same top module name as the stub and is excluded from the build.
 
-## Result (2026-11-28, seed 10)
+## Result (2026-11-29, seed 10; rebuilt after the final-review dac_dsm run-from-reset change)
 
 | Item | Value |
 |---|---|
-| nextpnr Max frequency (clk) | 33.79 MHz post-route (PASS at 12.50 MHz); 35.68 MHz at placement |
-| LUTs (ICESTORM_LC) | 1386 / 5280 (26%) |
+| nextpnr Max frequency (clk) | 33.05 MHz post-route (PASS at 12.50 MHz); 36.95 MHz at placement |
+| LUTs (ICESTORM_LC) | 1384 / 5280 (26%) |
 | BRAM (ICESTORM_RAM) | 0 / 30 |
 | DSP (ICESTORM_DSP) | 0 / 8 (multiplier is fabric) |
-| sha256 of bin | `4b01b4fb45e5047f7461b7b5c6d8b47bb48a7b519c31b53ea0ffb1a7d36822c3` |
+| sha256 of bin | `d7d45b3fef9aaea91b7dfb00eae329c28f2ea41a77b405c3e049e073b9328056` |
 
 At 12.5 MHz clk: fs ~ 24.4 kHz, mod_clk 3.125 MHz. All timing derives from clk, nothing rescaled.
 The bin is not committed; rebuild and compare the sha256 (yosys/nextpnr are deterministic for a fixed seed).

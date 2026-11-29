@@ -8,8 +8,9 @@
 //           sample_valid writes "<hex sample> <clip>" to DSP_DECIM_OUT.
 //  dac_dsm: sample_load every 512 clk (first at clk `load_at` after go),
 //           samples from DSP_PCM_IN (hex lines); bit_out is recorded at
-//           every mod_ce from the one after the first load's first bit
-//           into DSP_DAC_OUT ('0'/'1' chars), dac_nbits bits in total
+//           every mod_ce from the second one after go (= the modulator's
+//           bit 0: it runs from reset, as if a load of 0 arrived) into
+//           DSP_DAC_OUT ('0'/'1' chars), dac_nbits bits in total
 //           (loads stop when the pcm file ends; u_min/u_max then track
 //           the interpolator).
 module tb_dsp ();
@@ -51,7 +52,7 @@ module tb_dsp ();
 
   integer fbits, fdec, fpcm, fdac, c, r;
   reg     bits_eof = 1'b0;
-  reg     dac_go = 1'b0, dac_rec = 1'b0;
+  reg     dac_rec = 1'b0;
   reg [31:0] nrec = 0;
   reg [8:0]  lcnt = 9'd0;
   reg        lfirst = 1'b1;
@@ -72,7 +73,7 @@ module tb_dsp ();
   // bench state is cleared by rst_n (cocotb runs several tests per sim)
   always @(negedge rst_n) begin
     armed = 1'b0; done = 1'b0; tail = 0; nrec = 0; lfirst = 1'b1; lcnt = 9'd0;
-    dac_go = 1'b0; dac_rec = 1'b0; bits_eof = 1'b0; sample_load = 1'b0;
+    dac_rec = 1'b0; bits_eof = 1'b0; sample_load = 1'b0;
     loads_done = 1'b0;
   end
 
@@ -103,7 +104,10 @@ module tb_dsp ();
   // DAC stimulus: sample_load every 512 clk starting at load_at
   always @(posedge clk) begin
     sample_load <= 1'b0;
-    if (running && dac_nbits != 0) begin
+    // rst_n gate: on the first clk of a reset, `running` is still 1 from
+    // the previous test and must not re-arm dac_rec after the negedge clear
+    if (!rst_n) dac_rec <= 1'b0;
+    else if (running && dac_nbits != 0) begin
       if (lfirst ? (lcnt == load_at) : (lcnt == 9'd511)) begin
         r = $fscanf(fpcm, "%h\n", tmp);
         if (r == 1) begin
@@ -120,9 +124,8 @@ module tb_dsp ();
           $fwrite(fdac, "%c", bit_out ? "1" : "0");
           nrec <= nrec + 1;
         end
-        if (dac_go || sample_load) dac_rec <= 1'b1;
+        dac_rec <= 1'b1;
       end
-      if (sample_load) dac_go <= 1'b1;
     end
   end
 

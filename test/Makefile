@@ -4,7 +4,16 @@
 SIM ?= icarus
 TOPLEVEL_LANG ?= verilog
 SRC_DIR = $(PWD)/../src
-B7_SRC  = $(PWD)/../../tt26d-guitar-pedal/src
+B7_DIR  = $(PWD)/../../tt26d-guitar-pedal
+B7_SRC  = $(B7_DIR)/src
+
+# Hard dependency: B7's RTL (test_i2s co-sim) and test/audio_in.wav
+# (vectors.py riff, test_dsp) come from a sibling checkout.
+B7_NEED = $(B7_SRC)/tt_um_tmcdonagh_guitar_pedal.v $(B7_DIR)/test/audio_in.wav
+B7_MISSING = $(filter-out $(wildcard $(B7_NEED)),$(B7_NEED))
+ifneq ($(B7_MISSING),)
+$(error B7 checkout missing ($(B7_MISSING)): clone tt26d-guitar-pedal next to ttgf-codec, see AGENTS.md "Build & test")
+endif
 
 # Plain `make` / `make -B` runs every module (one sub-make each, own build
 # dir and results file); `make MODULE=test_x` runs one.

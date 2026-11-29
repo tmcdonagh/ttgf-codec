@@ -30,8 +30,14 @@
 // and then zeros.
 // The first bit of a segment is the first mod_ce at or after the load
 // (step_now bypasses the step register when they coincide).
-// Nothing runs until the first sample_load, so the bitstream from then on
-// starts from the model's reset state (v1 = v2 = 0, y = -2^22, prev = 0).
+// From reset the modulator runs at once, as if a load of 0 had arrived:
+// ncnt resets to 256, so the first mod_ce takes the silent-load path (u
+// stays 0). Before the first I2S word (e.g. MCLK running, master not yet
+// clocking) the output is therefore the idle 50 % stream, never a constant
+// -FS. The stream from reset equals the model (reset state v1 = v2 = 0,
+// y = -2^22, prev = 0) fed zeros up to the first load, then the PCM: with
+// the first load exactly 128 k mod_ce after reset it is
+// dac_modulate(zeros(k) ++ pcm) bit for bit (test_dsp aligns to that).
 //
 // Pipelining: u updates on the mod_ce clk, v1 one clk later (ce1), v2 and
 // y/bit_out two clks later (ce2), so each clk has at most two adders in
@@ -53,14 +59,14 @@ module dac_dsm (
   localparam signed [26:0] YFS1 = 27'sd4194304;   // 2^22
   localparam signed [28:0] YFS2 = 29'sd4194304;
 
-  reg               run, ce1, ce2;
+  reg               ce1, ce2;
   reg signed [23:0] u;
   reg signed [17:0] step;
   reg signed [25:0] v1;
   reg signed [27:0] v2;
   reg        [8:0]  ncnt;   // mod_ce since the last (real or silent) load, sat. 256
 
-  wire               ce       = mod_ce && (run || sample_load);
+  wire               ce       = mod_ce;
   wire               silent   = ce && ncnt[8] && !sample_load;  // 256 without a load
   wire               load     = sample_load || silent;
   wire        [15:0] smp      = sample_load ? sample : 16'd0;
@@ -79,10 +85,10 @@ module dac_dsm (
 
   always @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
-      {run, ce1, ce2} <= 3'b000;
+      {ce1, ce2} <= 2'b00;
       u       <= 24'sd0;
       step    <= 18'sd0;
-      ncnt    <= 9'd0;
+      ncnt    <= 9'd256;        // first mod_ce = silent load of 0
       v1      <= 26'sd0;
       v2      <= 28'sd0;
       bit_out <= 1'b0;          // y = -2^22
@@ -93,7 +99,6 @@ module dac_dsm (
         ncnt <= {8'd0, ce};
       end else if (ce && !ncnt[8])
         ncnt <= ncnt + 9'd1;
-      if (sample_load) run <= 1'b1;
       if (adv) u <= u + step_now;
       if (ce1) v1 <= v1n;
       if (ce2) begin
