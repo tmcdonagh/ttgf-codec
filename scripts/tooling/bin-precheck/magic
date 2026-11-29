@@ -1,0 +1,3 @@
+#!/bin/bash
+# magic from the LibreLane 3.0.14 image, $HOME and /tmp mounted 1:1 (PDK_ROOT must be under $HOME)
+exec docker run --rm -i -u "$(id -u):$(id -g)" -e HOME=/tmp -e PDK_ROOT -e PDK -v "$HOME:$HOME" -v /tmp:/tmp -w "$PWD" ghcr.io/librelane/librelane:3.0.14 magic "$@"

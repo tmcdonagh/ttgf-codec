@@ -1,0 +1,5 @@
+#!/bin/bash
+# klayout 0.30.12 (TinyTapeout deb, as tt-gds-action installs) from the local
+# tt-klayout:0.30.12 image (scripts/tooling/setup_tools.sh builds it).
+# The gf180 precheck deck needs KLayout >= 0.30.8; the LibreLane image has 0.30.7.
+exec docker run --rm -i -u "$(id -u):$(id -g)" -e HOME=/tmp -e PDK_ROOT -e PDK -v "$HOME:$HOME" -v /tmp:/tmp -w "$PWD" tt-klayout:0.30.12 klayout "$@"

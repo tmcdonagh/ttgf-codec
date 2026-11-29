@@ -1,0 +1,36 @@
+{
+  "DESIGN_NAME": "spike_core",
+  "VERILOG_FILES": ["dir::../../src/spike_core.v"],
+  "CLOCK_PORT": "clk",
+  "CLOCK_PERIOD": 40,
+
+  "FP_SIZING": "absolute",
+  "DIE_AREA": [0, 0, 67.2, 62.72],
+  "IO_PIN_ORDER_CFG": "dir::pin_order.cfg",
+  "DIODE_ON_PORTS": "in",
+
+  "VDD_NETS": ["VDPWR"],
+  "GND_NETS": ["VGND"],
+  "PDN_MULTILAYER": false,
+  "PDN_VWIDTH": 2.0,
+  "PDN_VSPACING": 2.0,
+  "PDN_VOFFSET": 5.0,
+  "PDN_VPITCH": 20.0,
+  "RT_MAX_LAYER": "Metal3",
+
+  "VDD_PIN_VOLTAGE": 3.3,
+  "LIB_SYNTH": "pdk_dir::libs.ref/gf180mcu_fd_sc_mcu7t5v0/lib/gf180mcu_fd_sc_mcu7t5v0__tt_025C_3v30.lib",
+  "LIB_FASTEST": "pdk_dir::libs.ref/gf180mcu_fd_sc_mcu7t5v0/lib/gf180mcu_fd_sc_mcu7t5v0__ff_n40C_3v60.lib",
+  "LIB_SLOWEST": "pdk_dir::libs.ref/gf180mcu_fd_sc_mcu7t5v0/lib/gf180mcu_fd_sc_mcu7t5v0__ss_125C_3v00.lib",
+  "DEFAULT_CORNER": "nom_tt_025C_3v30",
+  "STA_CORNERS": [
+    "nom_tt_025C_3v30", "nom_ss_125C_3v00", "nom_ff_n40C_3v60",
+    "min_tt_025C_3v30", "min_ss_125C_3v00", "min_ff_n40C_3v60",
+    "max_tt_025C_3v30", "max_ss_125C_3v00", "max_ff_n40C_3v60"
+  ],
+  "LIB": {
+    "*_tt_025C_3v30": ["pdk_dir::libs.ref/gf180mcu_fd_sc_mcu7t5v0/lib/gf180mcu_fd_sc_mcu7t5v0__tt_025C_3v30.lib"],
+    "*_ss_125C_3v00": ["pdk_dir::libs.ref/gf180mcu_fd_sc_mcu7t5v0/lib/gf180mcu_fd_sc_mcu7t5v0__ss_125C_3v00.lib"],
+    "*_ff_n40C_3v60": ["pdk_dir::libs.ref/gf180mcu_fd_sc_mcu7t5v0/lib/gf180mcu_fd_sc_mcu7t5v0__ff_n40C_3v60.lib"]
+  }
+}

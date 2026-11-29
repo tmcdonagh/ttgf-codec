@@ -1,0 +1,144 @@
+* NGSPICE file created from spike_core.ext - technology: gf180mcuD
+
+* Black-box entry subcircuit for gf180mcu_fd_sc_mcu7t5v0__fill_1 abstract view
+.subckt gf180mcu_fd_sc_mcu7t5v0__fill_1 VDD VNW VPW VSS
+.ends
+
+* Black-box entry subcircuit for gf180mcu_fd_sc_mcu7t5v0__endcap abstract view
+.subckt gf180mcu_fd_sc_mcu7t5v0__endcap VDD VSS
+.ends
+
+* Black-box entry subcircuit for gf180mcu_fd_sc_mcu7t5v0__fillcap_64 abstract view
+.subckt gf180mcu_fd_sc_mcu7t5v0__fillcap_64 VDD VNW VPW VSS
+.ends
+
+* Black-box entry subcircuit for gf180mcu_fd_sc_mcu7t5v0__fillcap_8 abstract view
+.subckt gf180mcu_fd_sc_mcu7t5v0__fillcap_8 VDD VNW VPW VSS
+.ends
+
+* Black-box entry subcircuit for gf180mcu_fd_sc_mcu7t5v0__fillcap_16 abstract view
+.subckt gf180mcu_fd_sc_mcu7t5v0__fillcap_16 VDD VNW VPW VSS
+.ends
+
+* Black-box entry subcircuit for gf180mcu_fd_sc_mcu7t5v0__fillcap_32 abstract view
+.subckt gf180mcu_fd_sc_mcu7t5v0__fillcap_32 VDD VNW VPW VSS
+.ends
+
+* Black-box entry subcircuit for gf180mcu_fd_sc_mcu7t5v0__fill_2 abstract view
+.subckt gf180mcu_fd_sc_mcu7t5v0__fill_2 VDD VNW VPW VSS
+.ends
+
+* Black-box entry subcircuit for gf180mcu_fd_sc_mcu7t5v0__antenna abstract view
+.subckt gf180mcu_fd_sc_mcu7t5v0__antenna I VDD VNW VPW VSS
+.ends
+
+* Black-box entry subcircuit for gf180mcu_fd_sc_mcu7t5v0__fillcap_4 abstract view
+.subckt gf180mcu_fd_sc_mcu7t5v0__fillcap_4 VDD VNW VPW VSS
+.ends
+
+* Black-box entry subcircuit for gf180mcu_fd_sc_mcu7t5v0__filltie abstract view
+.subckt gf180mcu_fd_sc_mcu7t5v0__filltie VDD VSS
+.ends
+
+* Black-box entry subcircuit for gf180mcu_fd_sc_mcu7t5v0__dlyb_1 abstract view
+.subckt gf180mcu_fd_sc_mcu7t5v0__dlyb_1 I Z VDD VNW VPW VSS
+.ends
+
+* Black-box entry subcircuit for gf180mcu_fd_sc_mcu7t5v0__dffrnq_1 abstract view
+.subckt gf180mcu_fd_sc_mcu7t5v0__dffrnq_1 D RN CLK Q VDD VNW VPW VSS
+.ends
+
+* Black-box entry subcircuit for gf180mcu_fd_sc_mcu7t5v0__clkinv_1 abstract view
+.subckt gf180mcu_fd_sc_mcu7t5v0__clkinv_1 I ZN VDD VNW VPW VSS
+.ends
+
+* Black-box entry subcircuit for gf180mcu_fd_sc_mcu7t5v0__buf_2 abstract view
+.subckt gf180mcu_fd_sc_mcu7t5v0__buf_2 I Z VDD VNW VPW VSS
+.ends
+
+.subckt spike_core VDPWR VGND clk q rst_n
+XFILLER_6_34 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fill_1
+XFILLER_0_46 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fill_1
+XPHY_EDGE_ROW_6_Right_6 VDPWR VGND gf180mcu_fd_sc_mcu7t5v0__endcap
+XFILLER_3_2 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fillcap_64
+XFILLER_0_36 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fillcap_8
+XFILLER_6_69 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fillcap_16
+XFILLER_6_37 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fillcap_32
+XFILLER_1_92 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fill_2
+XANTENNA_input1_I rst_n VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__antenna
+XFILLER_7_70 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fillcap_4
+XFILLER_1_2 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fillcap_64
+XFILLER_7_93 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fill_1
+XFILLER_1_72 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fillcap_16
+XPHY_EDGE_ROW_3_Left_11 VDPWR VGND gf180mcu_fd_sc_mcu7t5v0__endcap
+XTAP_TAPCELL_ROW_2_19 VDPWR VGND gf180mcu_fd_sc_mcu7t5v0__filltie
+XPHY_EDGE_ROW_1_Right_1 VDPWR VGND gf180mcu_fd_sc_mcu7t5v0__endcap
+XFILLER_4_41 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fill_1
+XFILLER_7_74 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fill_1
+XPHY_EDGE_ROW_5_Right_5 VDPWR VGND gf180mcu_fd_sc_mcu7t5v0__endcap
+XTAP_TAPCELL_ROW_3_20 VDPWR VGND gf180mcu_fd_sc_mcu7t5v0__filltie
+XPHY_EDGE_ROW_7_Left_15 VDPWR VGND gf180mcu_fd_sc_mcu7t5v0__endcap
+XFILLER_1_88 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fillcap_4
+XFILLER_1_66 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fillcap_4
+XPHY_EDGE_ROW_0_Left_8 VDPWR VGND gf180mcu_fd_sc_mcu7t5v0__endcap
+XFILLER_4_78 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fillcap_16
+XFILLER_4_34 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fill_1
+Xinput1 rst_n _2_/RN VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__dlyb_1
+XTAP_TAPCELL_ROW_6_23 VDPWR VGND gf180mcu_fd_sc_mcu7t5v0__filltie
+XFILLER_4_46 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fillcap_32
+XFILLER_7_36 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fillcap_32
+XFILLER_6_2 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fillcap_32
+XFILLER_4_37 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fillcap_4
+XPHY_EDGE_ROW_0_Right_0 VDPWR VGND gf180mcu_fd_sc_mcu7t5v0__endcap
+XTAP_TAPCELL_ROW_0_16 VDPWR VGND gf180mcu_fd_sc_mcu7t5v0__filltie
+XFILLER_5_92 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fill_2
+XPHY_EDGE_ROW_2_Left_10 VDPWR VGND gf180mcu_fd_sc_mcu7t5v0__endcap
+XTAP_TAPCELL_ROW_0_17 VDPWR VGND gf180mcu_fd_sc_mcu7t5v0__filltie
+XFILLER_4_2 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fillcap_32
+XFILLER_2_93 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fill_1
+XPHY_EDGE_ROW_1_Left_9 VDPWR VGND gf180mcu_fd_sc_mcu7t5v0__endcap
+XFILLER_5_72 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fillcap_16
+XPHY_EDGE_ROW_6_Left_14 VDPWR VGND gf180mcu_fd_sc_mcu7t5v0__endcap
+XPHY_EDGE_ROW_4_Right_4 VDPWR VGND gf180mcu_fd_sc_mcu7t5v0__endcap
+X_2_ _2_/D _2_/RN clk _2_/Q VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__dffrnq_1
+XANTENNA__2__CLK clk VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__antenna
+XFILLER_2_85 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fillcap_8
+XFILLER_5_63 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fillcap_4
+X_1_ _2_/Q _2_/D VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__clkinv_1
+XFILLER_2_2 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fillcap_32
+XTAP_TAPCELL_ROW_4_21 VDPWR VGND gf180mcu_fd_sc_mcu7t5v0__filltie
+XFILLER_5_88 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fillcap_4
+XFILLER_5_67 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fill_2
+XFILLER_2_34 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fill_1
+XFILLER_0_2 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fillcap_32
+XTAP_TAPCELL_ROW_7_24 VDPWR VGND gf180mcu_fd_sc_mcu7t5v0__filltie
+XFILLER_5_69 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fill_1
+XPHY_EDGE_ROW_3_Right_3 VDPWR VGND gf180mcu_fd_sc_mcu7t5v0__endcap
+XFILLER_2_69 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fillcap_16
+XFILLER_2_37 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fillcap_32
+XTAP_TAPCELL_ROW_7_25 VDPWR VGND gf180mcu_fd_sc_mcu7t5v0__filltie
+XFILLER_5_26 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fill_1
+XPHY_EDGE_ROW_5_Left_13 VDPWR VGND gf180mcu_fd_sc_mcu7t5v0__endcap
+XFILLER_0_70 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fillcap_16
+XFILLER_3_92 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fill_2
+XPHY_EDGE_ROW_7_Right_7 VDPWR VGND gf180mcu_fd_sc_mcu7t5v0__endcap
+XFILLER_6_93 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fill_1
+XFILLER_3_72 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fillcap_16
+XTAP_TAPCELL_ROW_1_18 VDPWR VGND gf180mcu_fd_sc_mcu7t5v0__filltie
+XFILLER_7_2 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fillcap_32
+XFILLER_5_18 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fillcap_8
+XFILLER_0_63 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fillcap_4
+XFILLER_0_86 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fillcap_8
+Xoutput2 _2_/Q q VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__buf_2
+XFILLER_6_85 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fillcap_8
+XFILLER_5_2 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fillcap_16
+XPHY_EDGE_ROW_2_Right_2 VDPWR VGND gf180mcu_fd_sc_mcu7t5v0__endcap
+XFILLER_0_55 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fillcap_8
+XFILLER_0_44 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fill_2
+XTAP_TAPCELL_ROW_5_22 VDPWR VGND gf180mcu_fd_sc_mcu7t5v0__filltie
+XPHY_EDGE_ROW_4_Left_12 VDPWR VGND gf180mcu_fd_sc_mcu7t5v0__endcap
+XFILLER_3_88 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fillcap_4
+XFILLER_3_66 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fillcap_4
+XFILLER_0_67 VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__fill_1
+.ends
+
