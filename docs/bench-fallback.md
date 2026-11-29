@@ -21,6 +21,29 @@ B7 is the I2S master, as it will be on the real pedal.
 - Pass mark (global constraints): **dynamic range ≥ 85 dB, ADC and DAC
   each**, no A-weighting.
 
+> **DECISION NEEDED (Thomas): build NRZ first, or add the QRZ code first?**
+>
+> The model predicts that the bench as specified (NRZ feedback, today's
+> RTL) lands somewhere between **70 and 85 dB**. The flip-flop's
+> rising/falling-edge mismatch sets where (ISI; details below). Pass is 85.
+>
+> - **(a) Build NRZ first and measure.** No RTL change, no new parts beyond
+>   this BOM. It answers the real question (how big is a real 74HC74's
+>   mismatch) in one session. Cost: if it misses, you rework the loop values
+>   (QRZ column) and wait for (b) anyway.
+> - **(b) Add the QRZ feedback code first.** RTL: the codec drives
+>   coded copies of `adc_fb` and `dac_bit` on the spare `uo[6]`/`uo[7]` (one
+>   LUT each, from the clk/4 divider and the bit). The stub, cocotb tests
+>   and FPGA image need redoing (about one plan task). Hardware: a 12.5 MHz
+>   crystal oscillator for both kits' `clk` (QRZ needs ≤ ~20 ps rms jitter),
+>   plus the QRZ values below. Model: immune to edge mismatch; at 3.125 MHz about 85 dB
+>   SINAD at -6 dBFS, and DR 91 dB with an ideal clock or 87 dB at 20 ps jitter.
+>
+> **My recommendation: (a), with the board laid out so the QRZ values drop
+> in.** The bench is cheap, and the measured mismatch decides whether (b)
+> is needed. The NRZ bench also tells us about the clock jitter, which (b)
+> depends on.
+
 ## Read this first: what the model says (ruling R22a)
 
 The spec's MCP6004 is too slow, as the review suspected. I built a
@@ -83,7 +106,7 @@ because the error is relative to the period.
 
 So my recommendation:
 
-1. **Use the MCP6024-I/P, not the MCP6004.** That settles R22a.
+1. **Recommendation for R22a: use the MCP6024-I/P, not the MCP6004.**
 2. Build the bench as wired here (NRZ, no RTL change), with the 74HC74
    reclock on the clean 3.3 V rail. The 74HC74 is not optional: the loop
    needs its Q and /Q (see "why Q and /Q" below). Expect the edge mismatch
@@ -102,9 +125,11 @@ So my recommendation:
    each from `div` and the bit). That is a follow-up for Thomas and the
    plan, **not done in Task 10**. QRZ component values are listed so the
    board can take either code.
-4. Keep everything that sets the feedback level (74HC74 VCC and mid-rail) on
-   one **RC-filtered clean rail**. Any noise on the high level lands in band
-   at half amplitude (DAC: 1 µV/√Hz costs 9 dB DR).
+4. Power the 74HC74 from an **RC-filtered, low-impedance clean rail**
+   (1 Ω / 2200 µF), and keep the DAC filter's first resistor at 10 kΩ.
+   Any noise on the high level lands in band at half amplitude (DAC:
+   1 µV/√Hz costs 9 dB DR). Any signal-correlated load current on that rail
+   modulates the level (HD2). See Power.
 
 Op-amp specs, logic delays and all the part numbers below are **from memory,
 not from fetched datasheets: verify each before ordering** (marked "verify").
@@ -172,9 +197,12 @@ gives an exact 50 % 12.5 MHz. Wire it as a star: one short wire to each FPGA
 `clk` and to the 74HC74 CLK. The XO is also the low-jitter clock that the QRZ
 option wants, and it removes the RP2350 PLL's jitter (unknown, but the
 model's ≤ 50 ps budget for NRZ is not guaranteed) from the NRZ bench as
-well. Last resort, if neither kit releases `clk`: rebuild the codec image
-with its clock taken from a spare `uio` pin (an `fpga/build.sh` wrapper
-change; not done here).
+well. If neither kit releases `clk`, the external XO does not help (both
+RP2350s still drive their `clk`). The simpler way out then is to rebuild
+the codec image with its clock taken from a spare `uio` pin and feed B7's
+MCLK there. That is an `fpga/build.sh` wrapper change: route the pin
+through an `SB_GB` global buffer on the iCE40 and leave the RP2350's `clk`
+unused. Not done here.
 
 ## Power and grounding
 
@@ -182,17 +210,34 @@ change; not done here).
   (5 V, the same rail as the codecs in the B7 bench) or a 9 V battery.
   Input 1 µF, output 10 µF + 100 nF. Supplies the MCP6024 (pin 4; pin 11 =
   GND) with 100 nF + 10 µF at the pins.
-- **Reference 3.3 V (R3V3):** A3V3 → **10 Ω** → R3V3, with **470 µF** electrolytic
-  + 100 nF C0G at the 74HC74 pin 14 (corner 34 Hz, so the LDO's noise is
-  filtered out of the audio band). Its load changes by about 140 µA with the
-  bit (165 µA into Rf1 from /Q1 vs 24 µA into Rf2 from Q1); at 1 kHz the
-  470 µF is 0.34 Ω, so the level moves about 50 µV: −97 dB re 3.3 V, and it
-  falls further at higher frequencies. R3V3 feeds the 74HC74 **and** the mid-rail divider,
-  so feedback level and mid-rail track each other (rail noise then
-  multiplies the signal and does not add to the idle noise).
+- **Reference 3.3 V (R3V3):** A3V3 → **1 Ω** → R3V3, with **2200 µF**
+  electrolytic + 100 nF at the 74HC74 pin 14. The corner is 72 Hz, so the
+  LDO's ~0.5 µV/√Hz (verify) is filtered to about 5 µV rms in band
+  (−107 dB re full scale). The rail impedance stays ≤ ~1 Ω (+ the LDO's)
+  across the band. That matters because U2's supply current follows the
+  data, and the current × impedance modulates the high level, i.e. the
+  feedback reference and the DAC level (HD2, DAC→ADC crosstalk):
+  - ADC: 165 µA into Rf1 from /Q1 vs 24 µA into Rf2 from Q1, so the
+    current swings ~140 µA with the bit. Worst case (20–100 Hz, ~1 Ω) that
+    is 0.14 mV, about −87 dB re 3.3 V, so roughly HD2 −90 dB at full scale
+    and far less at 1 kHz (0.07 Ω). An estimate: the ADC kernel does not
+    model it.
+  - DAC (when JP1 = reclocked, U2 Q2 drives the filter): the first resistor
+    R0 draws (3.3 V − node)/R0 while Q2 is high. That is ~1.65 mA,
+    signal-correlated, with the R0 = 1 kΩ this doc first had: 10× the ADC's
+    load. **R0 is now 10 kΩ** (and the Sallen-Key is rescaled to 47 kΩ), so
+    it is ~165 µA. Checked in the DAC model (`dac_snr(load_r, rail_z)`, at
+    -1 dBFS): R0 = 1 kΩ on the old 10 Ω / 470 µF rail (3.2 Ω at 100 Hz)
+    gives SINAD **71 dB** against 89.8 dB clean, which looks just like the
+    ISI signature. R0 = 10 kΩ on a 1 Ω rail gives 89.5 dB.
+  - If you still see DAC level in the ADC output (DAC→ADC crosstalk), the
+    next step is a second 74HC74 for the DAC on its own 1 Ω / 2200 µF rail.
 - **Mid-rail (VMID, 1.65 V):** 10 kΩ / 10 kΩ from R3V3 to GND, 10 µF + 100 nF
   at the midpoint. It only feeds op-amp + inputs and the 1 MΩ bias, so no
-  current flows.
+  current flows. Its corner (5 kΩ × 10 µF ≈ 3 Hz) means VMID does **not**
+  follow R3V3 in band. In-band R3V3 noise therefore adds to the feedback
+  level at about half amplitude and is not cancelled by VMID, which is why
+  R3V3 itself is filtered.
 - **One ground.** Join both FPGA kits' GND (Pmod pins 5/11), the analog board,
   the sound card and the battery rail at one point near the analog board.
   The kits' 3V3 Pmod pins are **not** used for the analog board.
@@ -302,6 +347,13 @@ only a/b and c/b matter. The volts were chosen as g1 = 1.65·T/(Rf1·C1) ≈
 0.08 V of int1 ramp per period and g2 = T/(R2·C2) ≈ 1, then rounded to
 E24/E12. Realised: a/b = 1.89, c/b = 0.62 (3.125 MHz).
 
+The 18 ns is an assumed 74HC74 CLK→Q. At 3.3 V the HC part is more like
+25–30 ns (verify). In the model, 28 ns with these 18 ns values costs
+nothing at -6 dBFS and ~2 dB at -1.5 dBFS at 3.125 MHz. At 6.144 MHz it
+costs 1.6 dB at -6 dBFS and 5 dB at -1.5 dBFS; Rz2 = 3.3 kΩ, Rf2 = 75 kΩ
+(the 28 ns design) recovers about half of that. A 74AC74 (≈ 6 ns) is as
+good as or better than the table.
+
 **Why Q and /Q:** both integrators invert. The fb → int1 → int2 path flips
 the sign twice and the fb → int2 path once, so the two taps need opposite
 polarity. The pin comparator does not invert, so the loop needs one more
@@ -324,9 +376,9 @@ looks thin, add a little series R/C delay on the D lines, never on CLK.
 ```
  JP1 (direct = codec uo[2] | reclocked = U2 Q2 pin 9; U2 D2 = uo[2], CLK2 = MCLK)
   |
-  +--R0 1k--+--R1 10k--+--R2 10k--+-----------> U1D+ (12)
+  +--R0 10k-+--R1 47k--+--R2 47k--+-----------> U1D+ (12)
             |          |          |
-          C0 4.7n      C1f 2.2n   C2f 1n
+          C0 470p      C1f 470p   C2f 220p
             |          |          |
            GND         |         GND
                        |
@@ -339,13 +391,16 @@ looks thin, add a little series R/C delay on the D lines, never on CLK.
 
 That is a unity-gain Sallen-Key low-pass (C1f to the output, C2f to ground)
 after a passive pole (R0, C0 at 34 kHz). The result is about 3rd order.
+The impedances are high on purpose: R0 = 10 kΩ keeps U2's data-correlated
+supply current small (see Power). The 47 kΩ Sallen-Key loads the pre-pole
+node only lightly.
 
 | Ref | FPGA (fs 24.4 kHz) | chip (fs 48 kHz) |
 |---|---|---|
-| R0 / C0 | 1 kΩ / 4.7 nF (34 kHz) | 1 kΩ / 2.2 nF (72 kHz) |
-| R1 = R2 | 10 kΩ | 5.1 kΩ |
-| C1f / C2f | 2.2 nF / 1.0 nF C0G | 2.2 nF / 1.0 nF |
-| corner, Q | 10.7 kHz, 0.74 | 21 kHz, 0.74 |
+| R0 / C0 | 10 kΩ / 470 pF C0G (34 kHz) | 10 kΩ / 220 pF (72 kHz) |
+| R1 = R2 | 47 kΩ | 22 kΩ |
+| C1f / C2f | 470 pF / 220 pF C0G | 470 pF / 220 pF |
+| corner, Q | f0 = 1/(2π R √(C1f C2f)) = 10.5 kHz, Q = ½√(C1f/C2f) = 0.73 | 22.5 kHz, 0.73 |
 | C_out / load | 10 µF film or electrolytic / 47 kΩ | same |
 
 Level: the DAC stream swings 0–3.3 V, and the digital modulator's 3/4 input
@@ -365,35 +420,40 @@ datasheet and stock before ordering**.
 |---|---|---|---|---|
 | 1 | U1 | **MCP6024-I/P** (Microchip) | PDIP-14 | quad, 10 MHz GBW, 7 V/µs, RRIO, 2.5–5.5 V, ~8.7 nV/√Hz (verify). Drop-in for the spec's MCP6004-I/P (1 MHz, 0.6 V/µs: too slow, see model). Alt: MCP6294-E/P (10 MHz, 6.5 V/µs; verify DIP availability). TLV2374IN (3 MHz) is marginal |
 | 1 | U2 | **SN74HC74N** (TI) or 74HC74 any vendor | PDIP-14 | dual D-FF, reclock + Q//Q (required). CLK→Q ~18 ns at 3.3 V (verify). Try **SN74AC74N** / 74AHC74N too (faster, 6 ns; verify DIP): the edge-mismatch term varies by part, so it is worth swapping |
-| 1 | U3 | LP2950CZ-3.3 | TO-92 | 3.3 V LDO for A3V3 (verify pinout: IN/GND/OUT) |
-| 1 | X1 | 12.500 MHz 3.3 V CMOS oscillator (optional, see Clock) | DIP-8/14 can | ≤ 5 ps rms jitter; or 25.000 MHz + a 74HC74 ÷2 |
+| 1 | U3 | LP2950CZ-3.3 | TO-92 | 3.3 V LDO for A3V3. Pinout I believe is **1 = OUT, 2 = GND, 3 = IN** (flat face toward you, leads down). **Verify against the datasheet before soldering**: TO-92 regulators differ (78L33 is OUT/GND/IN the other way round) |
+| 1 | X1 | 12.500 MHz 3.3 V CMOS oscillator (optional, see Clock) | DIP-8/14 can | ≤ 5 ps rms jitter; or 25.000 MHz + a 74HC74 ÷2. 100 nF at its VDD pin |
 | 2 | | 14-pin DIP sockets | | |
 | 1 | C1 | 680 pF C0G 5 % (330 pF for the chip rate) | radial MLCC | |
 | 1 | C2 | 68 pF C0G 5 % (33 pF) | radial MLCC | |
-| 1 | C0 | 4.7 nF C0G or film | | DAC pre-pole |
-| 1 | C1f | 2.2 nF C0G or film | | |
-| 1 | C2f | 1.0 nF C0G or film | | |
+| 1 | C0 | 470 pF C0G (220 pF for the chip rate) | | DAC pre-pole |
+| 1 | C1f | 470 pF C0G | | |
+| 1 | C2f | 220 pF C0G | | |
 | 1 | C_in | 47 nF film | | input coupling |
 | 1 | C_out | 10 µF film or bipolar electrolytic | | output coupling |
-| 1 | | 470 µF 6.3 V+ electrolytic | | R3V3 |
+| 1 | | 2200 µF 6.3 V+ electrolytic | | R3V3 |
 | 3 | | 10 µF electrolytic | | A3V3 out, MCP6024 VDD, VMID |
 | 1 | | 1 µF | | LDO input |
-| 4 | | 100 nF C0G/X7R | | at U1 pin 4, U2 pin 14, VMID, R3V3 |
-| 4 | Rin, Rf1, DAC R1, DAC R2 | 10 kΩ 1 % metal film | | DAC R1/R2 = 5.1 kΩ for the chip rate |
+| 5 | | 100 nF X7R | | LDO output, U1 pin 4, U2 pin 14 (= R3V3), VMID, X1 VDD |
+| 2 | Rin, Rf1 | 10 kΩ 1 % metal film | | |
+| 2 | DAC R1, R2 | 47 kΩ 1 % (22 kΩ for the chip rate) | | Sallen-Key |
 | 2 | | 10 kΩ 1 % | | VMID divider |
 | 1 | R2 | 4.7 kΩ 1 % | | |
 | 1 | Rz2 | 2.0 kΩ 1 % (2.7 kΩ for the chip rate) | | |
 | 1 | Rf2 | 68 kΩ 1 % | | |
 | 1 | | 1 MΩ | | input bias to VMID |
-| 1 | R0 | 1 kΩ | | DAC pre-pole |
+| 1 | R0 | 10 kΩ 1 % | | DAC pre-pole (not 1 kΩ: rail load, see Power) |
 | 1 | | 47 kΩ | | output load |
-| 1 | | 10 Ω | | A3V3 → R3V3 |
+| 1 | | 1 Ω | | A3V3 → R3V3 |
 | 3 | | 100 Ω | | `ui[3]`, U2 D1, U2 D2 series |
 | 1 | | 33 Ω | | MCLK series at B7 |
 | 1 | | 330 Ω | | clk release test (temporary) |
 | 1 | | 1 kΩ + LED | | clip LED on `uo[4]` |
 | 1 | JP1 | 3-pin header + jumper | | DAC direct / reclocked |
 | 2 | | 1/4" mono jacks | | in, out |
+| 1 | | perfboard ~70 × 90 mm (or stripboard) | | |
+| 2 | | 2×6 right-angle Pmod headers (male) + jumper wires | | to the kits' IN/OUT Pmods; short leads |
+| 1 | | 2-pin header or screw terminal | | battery rail in |
+| 4 | | test-point pins | | Vo1, Vo2, `uo[3]`, `uo[5]` |
 
 QRZ option parts, if that RTL change happens: Rin 9.1 kΩ, Rf1 4.7 kΩ,
 C1 1.5 nF, Rz2 510 Ω, Rf2 62 kΩ (3.125 MHz).
@@ -417,8 +477,11 @@ sound card output with a DMM or scope at 1 kHz.
    sine → PCM1808 → B7 (all DIPs off = digital clean) → PCM5102 → sound card.
    That is the reference floor. Both must be well above 85 dB, or the bench
    cannot judge the codec.
-2. **Bring-up, no audio.** Load the codec image, do the clock procedure,
-   reset the codec after MCLK runs. Scope: `uo[5]` = 3.125 MHz; U2 Q1/Q̄1
+2. **Bring-up, no audio.** Load the codec image and do the clock procedure.
+   Then **reset the codec after MCLK runs**: press the codec demoboard's
+   project reset button, or from the raw REPL pulse `rst_n` low
+   (`tt.reset_project(True)` then `tt.reset_project(False)`; check the
+   name with `dir(tt)` on your firmware). Scope: `uo[5]` = 3.125 MHz; U2 Q1/Q̄1
    complementary and changing 1 clk after `uo[1]`; Vo1 and Vo2 are small
    triangle-ish waves around 1.65 V and the pin threshold. With no input
    the bitstream on `uo[3]` should look like a ~50 % busy pattern, not
@@ -441,10 +504,11 @@ Reading the numbers:
 
 ```
 .venv/bin/python scripts/measure.py adc_m6.wav --band 20 10000
-.venv/bin/python scripts/measure.py adc_m60.wav --band 20 10000 --fullscale-dbfs <L6+6>
+.venv/bin/python scripts/measure.py adc_m60.wav --band 20 10000 --f0 1000 --fullscale-dbfs <L6+6>
 ```
 
-`<L6+6>` is the "tone ... dBFS" level that `adc_m6.wav` reported, + 6 dB: the
+Same for the DAC files. `--f0 1000` keeps the -60 dBFS tone from being
+mistaken for hum or an idle tone. `<L6+6>` is the "tone ... dBFS" level that `adc_m6.wav` reported, + 6 dB: the
 recorded level of a codec full-scale sine. The second command prints
 **"DR AES17"** = THD+N at -60 dBFS + 60 dB re codec full scale. **Pass:
 DR AES17 ≥ 85 dB for the ADC and for the DAC.** Also note SINAD (THD+N) and

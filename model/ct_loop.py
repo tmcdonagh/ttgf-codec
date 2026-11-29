@@ -228,6 +228,13 @@ def bench_for(opamp, T, t_pd=T_PD_HC74, comp_gbw=True, coding="nrz", **kw):
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _SRC = os.path.join(_HERE, "ct_loop_kernel.c")
 _lib = None
+# no FMA contraction, so the C kernel rounds exactly like _run_py
+_CFLAGS = ("-O2", "-ffp-contract=off", "-shared", "-fPIC")
+
+
+def have_c():
+    """True if the C kernel builds and loads (else run() uses Python)."""
+    return _load() is not None
 
 
 def _load():
@@ -237,14 +244,14 @@ def _load():
         return _lib or None
     try:
         src = open(_SRC, "rb").read()
-        tag = hashlib.sha1(src).hexdigest()[:12]
+        tag = hashlib.sha1(src + " ".join(_CFLAGS).encode()).hexdigest()[:12]
         bdir = os.path.join(_HERE, "__pycache__")
         os.makedirs(bdir, exist_ok=True)
         so = os.path.join(bdir, f"ct_loop_kernel_{tag}.so")
         if not os.path.exists(so):
             tmp = f"{so}.{os.getpid()}.tmp"
-            subprocess.run(["cc", "-O2", "-shared", "-fPIC", "-o", tmp, _SRC,
-                            "-lm"], check=True, capture_output=True)
+            subprocess.run(["cc", *_CFLAGS, "-o", tmp, _SRC, "-lm"],
+                           check=True, capture_output=True)
             os.replace(tmp, so)
         lib = ctypes.CDLL(so)
     except (OSError, subprocess.CalledProcessError) as e:
@@ -415,13 +422,21 @@ def dr(bn, seed=0, n_pcm=4096, band=None):
 
 # ---------------------------------------------------------------- DAC
 def dac_snr(T, amp_dbfs=-6.0, coding="nrz", dpd=0.0, jitter=0.0,
-            vdd_noise=0.0, n_pcm=2048, lead=256, k=41, seed=0):
+            vdd_noise=0.0, n_pcm=2048, lead=256, k=41, seed=0,
+            load_r=None, load_fc=34e3, rail_z=0.0, rail_fc=20e3):
     """SINAD of the bench DAC: model.dac_dsm bits -> 0/VDD waveform with
     per-edge timing error (rise/fall mismatch dpd, white jitter) and white
     noise on the high level (vdd_noise V rms, full band; that is the pin's
     supply when not reclocked) -> per-period area -> ideal low-pass and
     resample to fs (scipy resample_poly) -> snr_db_pcm in band.
-    `coding` "qrz" applies the same one-rise-one-fall code as the ADC."""
+    `coding` "qrz" applies the same one-rise-one-fall code as the ADC.
+
+    Rail load (load_r, rail_z): the FF output drives the filter's first
+    resistor load_r into a node that follows the output low-passed at
+    load_fc; while Q is high that current comes from the rail, whose
+    impedance rail_z (ohm, flat) is seen through a one-pole at rail_fc (the
+    local 100 nF supplies the edges).  The rail drop lowers the high level:
+    a signal-correlated level modulation (HD2)."""
     from model.dac_dsm import dac_modulate
     fs, band = band_for(T)
     f0 = k * fs / n_pcm
@@ -432,6 +447,14 @@ def dac_snr(T, amp_dbfs=-6.0, coding="nrz", dpd=0.0, jitter=0.0,
     rng = np.random.default_rng(seed)
     n = len(b)
     hi = 1.0 + rng.standard_normal(n) * vdd_noise / VDD
+    if load_r is not None and rail_z > 0:
+        from scipy.signal import lfilter
+        a_n = 1.0 - math.exp(-2 * math.pi * load_fc * T)
+        vnode = lfilter([a_n], [1.0, a_n - 1.0], b * VDD)
+        i_rail = b * (VDD - vnode) / load_r
+        a_r = 1.0 - math.exp(-2 * math.pi * rail_fc * T)
+        drop = rail_z * lfilter([a_r], [1.0, a_r - 1.0], i_rail)
+        hi = hi - drop / VDD
     if coding == "nrz":
         # an edge of size D at offset e (fraction of T) inside a period
         # leaves area D * e short of the ideal step; rising edges late by
@@ -523,7 +546,11 @@ def report(seed=0):
                             ("high level noise 0.1 uV/rtHz",
                              {"vdd_noise": 0.1e-6 * math.sqrt(0.5 / T)}),
                             ("high level noise 1 uV/rtHz",
-                             {"vdd_noise": 1e-6 * math.sqrt(0.5 / T)})):
+                             {"vdd_noise": 1e-6 * math.sqrt(0.5 / T)}),
+                            ("R0 1k on a 3.2 ohm rail",
+                             {"load_r": 1e3, "rail_z": 3.2}),
+                            ("R0 10k on a 1 ohm rail",
+                             {"load_r": 10e3, "rail_z": 1.0})):
                 s6 = dac_snr(T, -6.0, coding=coding, seed=seed, **kw)
                 d = dac_snr(T, -60.0, coding=coding, k=83, n_pcm=4096,
                             seed=seed, **kw) + 60
