@@ -317,8 +317,10 @@ Open rulings and decisions:
 - R23: NRZ vs QRZ feedback code for the bench loop (edge-asymmetry ISI,
   docs/bench-fallback.md) is a decision for Thomas.
 - Sub-clk STA on the I2S pads: BCLK/LRCLK/DIN are oversampled by clk; the
-  real top needs input/output delay constraints for the pads (SDOUT
-  changes on BCLK falling, B7 samples on rising).
+  real top needs input/output delay constraints for the pads (SDOUT is
+  launched on the detected BCLK rising edge (~3 clk after the pad edge,
+  R15) for B7's next rising-edge sample; BCLK/LRCLK/DIN pass 2-FF
+  synchronizers).
 - `info.yaml` is still the spike's: `clock_hz: 0`, empty pinout,
   `source_files` = the spike (`project.v`, `spike_core.v`). Plan 3 fills
   these in.
