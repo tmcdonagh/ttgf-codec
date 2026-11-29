@@ -16,3 +16,4 @@ lvs/
 mag/
 macro/*/runs/
 build/
+test/dsp_*.txt
