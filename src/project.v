@@ -1,11 +1,19 @@
 /*
- * Copyright (c) 2026 Your Name
+ * Copyright (c) 2026 Thomas McDonagh
  * SPDX-License-Identifier: Apache-2.0
+ *
+ * Top level of the mixed-signal project. The layout is assembled by
+ * scripts/assemble_top.py (Magic): the hardened digital macro is placed in
+ * the TT analog DEF and wired to the pins by hand-drawn metal. This file is
+ * the matching structural netlist (used for top-level LVS and by the TT
+ * precheck power-pin / syntax checks).
+ *
+ * Task 1 spike: spike_core toggles q (clk/2) onto analog pin ua[0].
  */
 
 `default_nettype none
 
-module tt_um_example (
+module tt_um_tmcdonagh_codec (
     input  wire       VGND,
     input  wire       VDPWR,    // 3.3v core power supply
 //    input  wire       VAPWR,    // second analog power supply (VAA)
@@ -19,5 +27,13 @@ module tt_um_example (
     input  wire       clk,      // clock
     input  wire       rst_n     // reset_n - low to reset
 );
+
+  spike_core core (
+      .VDPWR(VDPWR),
+      .VGND (VGND),
+      .clk  (clk),
+      .rst_n(rst_n),
+      .q    (ua[0])
+  );
 
 endmodule

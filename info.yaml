@@ -1,25 +1,26 @@
 # Tiny Tapeout project information
 project:
-  title:        ""      # Project title
-  author:       ""      # Your name
+  title:        "GF180 mono audio codec"      # Project title
+  author:       "tmcdonagh"      # Your name
   discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
-  description:  ""      # One line description of what your project does
-  language:     "Analog" # other examples include Verilog, Amaranth, VHDL, etc
+  description:  "Mono I2S audio codec: delta-sigma ADC and DAC with a hardened digital core and on-chip analog"      # One line description of what your project does
+  language:     "Mixed-signal (Verilog + analog)" # other examples include Verilog, Amaranth, VHDL, etc
   clock_hz:     0       # Clock frequency in Hz (or 0 if not applicable)
 
   # How many tiles your design occupies? A single tile is about 340x160 uM.
-  tiles: "1x2"          # Valid values for analog projects: 1x2, 2x2, 3x2, 4x2
+  tiles: "2x2"          # Valid values for analog projects: 1x2, 2x2, 3x2, 4x2
 
   # How many analog pins does your project use?
-  analog_pins: 2        # Valid values: 0 to 6
+  analog_pins: 5        # Valid values: 0 to 6
   uses_vapwr: false     # Set to true if your project uses the second analog power supply (VAPWR) in addition to VDPWR (3.3V)
 
   # Your top module name must start with "tt_um_". Make it unique by including your github username:
-  top_module:  "tt_um_example"
+  top_module:  "tt_um_tmcdonagh_codec"
 
   # List your project's source files here. Source files must be in ./src and you must list each source file separately, one per line:
   source_files:        
     - "project.v"
+    - "spike_core.v"
 
 # The pinout of your project. Leave unused pins blank. DO NOT delete or add any pins.
 # This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).
@@ -55,11 +56,11 @@ pinout:
   uio[7]: ""
 
   # Analog pins - make sure to also set "analog_pins" above, else the pins won't be connected
-  ua[0]: ""
-  ua[1]: ""
-  ua[2]: ""
-  ua[3]: ""
-  ua[4]: ""
+  ua[0]: "spike: q, clk/2 toggle from the digital macro (later: guitar in)"
+  ua[1]: "spike: unused metal stub (later: audio out)"
+  ua[2]: "spike: unused metal stub (later: mid-rail reference decoupling)"
+  ua[3]: "spike: unused metal stub (later: output filter capacitor)"
+  ua[4]: "spike: unused metal stub (later: optional probe)"
   ua[5]: ""
 
 # Do not change!

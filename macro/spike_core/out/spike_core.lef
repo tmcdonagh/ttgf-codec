@@ -1,0 +1,104 @@
+VERSION 5.7 ;
+  NOWIREEXTENSIONATPIN ON ;
+  DIVIDERCHAR "/" ;
+  BUSBITCHARS "[]" ;
+MACRO spike_core
+  CLASS BLOCK ;
+  FOREIGN spike_core ;
+  ORIGIN 0.000 0.000 ;
+  SIZE 67.200 BY 62.720 ;
+  PIN VDPWR
+    DIRECTION INOUT ;
+    USE POWER ;
+    PORT
+      LAYER Metal4 ;
+        RECT 10.720 15.380 12.720 47.340 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 30.720 15.380 32.720 47.340 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 50.720 15.380 52.720 47.340 ;
+    END
+  END VDPWR
+  PIN VGND
+    DIRECTION INOUT ;
+    USE GROUND ;
+    PORT
+      LAYER Metal4 ;
+        RECT 14.720 15.380 16.720 47.340 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 34.720 15.380 36.720 47.340 ;
+    END
+    PORT
+      LAYER Metal4 ;
+        RECT 54.720 15.380 56.720 47.340 ;
+    END
+  END VGND
+  PIN clk
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    ANTENNAGATEAREA 0.675500 ;
+    ANTENNADIFFAREA 0.410400 ;
+    PORT
+      LAYER Metal2 ;
+        RECT 15.680 62.160 16.240 62.720 ;
+    END
+  END clk
+  PIN q
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
+    ANTENNADIFFAREA 1.182800 ;
+    PORT
+      LAYER Metal2 ;
+        RECT 32.480 0.000 33.040 0.560 ;
+    END
+  END q
+  PIN rst_n
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    ANTENNAGATEAREA 0.396000 ;
+    ANTENNADIFFAREA 0.410400 ;
+    PORT
+      LAYER Metal2 ;
+        RECT 49.280 62.160 49.840 62.720 ;
+    END
+  END rst_n
+  OBS
+      LAYER Pwell ;
+        RECT 6.290 45.280 60.910 47.470 ;
+      LAYER Nwell ;
+        RECT 6.290 40.960 60.910 45.280 ;
+      LAYER Pwell ;
+        RECT 6.290 37.440 60.910 40.960 ;
+      LAYER Nwell ;
+        RECT 6.290 33.120 60.910 37.440 ;
+      LAYER Pwell ;
+        RECT 6.290 29.600 60.910 33.120 ;
+      LAYER Nwell ;
+        RECT 6.290 25.280 60.910 29.600 ;
+      LAYER Pwell ;
+        RECT 6.290 21.760 60.910 25.280 ;
+      LAYER Nwell ;
+        RECT 6.290 17.440 60.910 21.760 ;
+      LAYER Pwell ;
+        RECT 6.290 15.250 60.910 17.440 ;
+      LAYER Metal1 ;
+        RECT 6.720 15.380 60.480 47.340 ;
+      LAYER Metal2 ;
+        RECT 10.800 61.860 15.380 62.160 ;
+        RECT 16.540 61.860 48.980 62.160 ;
+        RECT 50.140 61.860 56.640 62.160 ;
+        RECT 10.800 0.860 56.640 61.860 ;
+        RECT 10.800 0.560 32.180 0.860 ;
+        RECT 33.340 0.560 56.640 0.860 ;
+      LAYER Metal3 ;
+        RECT 10.750 15.540 56.690 50.820 ;
+  END
+END spike_core
+END LIBRARY
+
