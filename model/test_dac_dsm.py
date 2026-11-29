@@ -103,3 +103,29 @@ def test_snr_rejects_off_bin_f0():
     x = np.zeros(FS)
     with pytest.raises(ValueError, match="bin centre"):
         snr_db_pcm(x, 1000.5, FS)
+
+
+def _square_100hz(n_samples):
+    return np.where((np.arange(n_samples) // 240) % 2 == 0,
+                    32767, -32767).astype(np.int16)
+
+
+def test_headroom_in_shipped_config():
+    _, st = dac_modulate_stats(_square_100hz(FS // 2))
+    assert st["v1_peak"] < 2 ** (dac_dsm.V1_BITS - 1)
+    assert st["v2_peak"] < 2 ** (dac_dsm.V2_BITS - 1)
+    assert st["v1_max_sat_run"] == 0 and st["v2_max_sat_run"] == 0
+
+
+def test_clamp_semantics_unscaled():
+    # Without the 3/4 scale the square overloads v2 into its clamp.  The
+    # clamp is exact: v2 never exceeds the signed V2_BITS range, sits at it
+    # for many bits, and v1 stays unclamped.
+    bits, st = dac_modulate_stats(_square_100hz(FS // 2), input_scale_3_4=False)
+    lo, hi = -(2 ** (dac_dsm.V2_BITS - 1)), 2 ** (dac_dsm.V2_BITS - 1) - 1
+    assert st["v2_max_sat_run"] > 256
+    assert st["v2_peak"] in (-lo, hi)      # reached the clamp exactly
+    assert st["v2_peak"] <= -lo            # and never beyond
+    assert st["v1_max_sat_run"] == 0
+    assert np.array_equal(bits, dac_modulate(_square_100hz(FS // 2),
+                                             input_scale_3_4=False))

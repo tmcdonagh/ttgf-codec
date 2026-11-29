@@ -33,6 +33,16 @@ DEVIATION from the Task 3 brief: feedback is y = +-2**22 (the brief says
 the feedback and -6 dBFS SNR is 89.7 dB; with 2**22 it is 92.9 dB (and the
 loop needs the 3/4 input scale below to survive a +-32767 square wave).
 
+Integrator widths: with the 3/4 scale and a +-32767 100 Hz square the
+measured peaks are |v1| ~ 1.1e7 (< 2**24, V1_BITS=26 gives 2 bits of
+headroom to 2**25) and |v2| ~ 3.4e7 (< 2**25, V2_BITS=28 gives 2 bits to
+2**27); the clamps are never reached in the shipped configuration.  Without
+the 3/4 scale the same stimulus drives v2 into its clamp (test_clamp_*).
+
+GAIN: the 3/4 input scale (u -= u>>2) makes the DAC output 0.75x (-2.5 dB)
+relative to the PCM input: full-scale PCM swings the average output to 75% of
+the +-feedback level.  Analog and Verilog tasks must include this -2.5 dB.
+
 Chosen constants: DITHER_LSB = 0 (no idle tones without it), INPUT_SCALE_3_4
 = True (full-scale square saturates v2 for 30582 bits otherwise).
 
@@ -59,15 +69,17 @@ def interpolate_u(prev, cur):
     return (prev << 7) + (cur - prev) * np.arange(1, OSR + 1, dtype=np.int64)
 
 
-def dac_modulate_stats(samples):
+def dac_modulate_stats(samples, input_scale_3_4=None, dither_lsb=None):
     """Run the modulator; return (bits uint8, stats dict).
 
-    stats: v1/v2 max |value| and longest run of bits at saturation."""
+    stats: v1/v2 max |value| and longest run of bits at saturation.
+    input_scale_3_4 / dither_lsb override the module constants (None = use
+    the constant) so vector generators can reproduce the unscaled path."""
     v1max, v1min = (1 << (V1_BITS - 1)) - 1, -(1 << (V1_BITS - 1))
     v2max, v2min = (1 << (V2_BITS - 1)) - 1, -(1 << (V2_BITS - 1))
-    dith = DITHER_LSB
+    dith = DITHER_LSB if dither_lsb is None else dither_lsb
     d_mul = 2 * dith + 1
-    scale = INPUT_SCALE_3_4
+    scale = INPUT_SCALE_3_4 if input_scale_3_4 is None else input_scale_3_4
     v1 = v2 = 0
     y = -Y_FS
     lfsr = LFSR_SEED
@@ -130,6 +142,7 @@ def dac_modulate_stats(samples):
                  "v1_peak": peak1, "v2_peak": peak2}
 
 
-def dac_modulate(samples):
+def dac_modulate(samples, input_scale_3_4=None, dither_lsb=None):
     """int16 samples -> uint8 bitstream, 128 bits per sample."""
-    return dac_modulate_stats(np.asarray(samples))[0]
+    return dac_modulate_stats(np.asarray(samples), input_scale_3_4,
+                              dither_lsb)[0]

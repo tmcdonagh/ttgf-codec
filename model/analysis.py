@@ -40,7 +40,6 @@ def _snr(x, f0, fs_x, band):
     sig = slice(max(k0 - SIG_HALF_WIDTH, 0), k0 + SIG_HALF_WIDTH + 1)
     in_band = (f >= band[0]) & (f <= band[1])
     in_band[0] = False                                   # never count DC
-    in_band[: SIG_HALF_WIDTH + 1] = False                # nor DC leakage
     s = p[sig].sum()
     mask = in_band.copy()
     mask[sig] = False
@@ -72,12 +71,13 @@ def snr_db(bits, f0, fs, band=(20, 15000)):
 
 def max_tone_dbfs(bits, fs, band=(20, 15000)):
     """Largest single FFT bin (dBFS, 0 dBFS = unit-amplitude sine in the
-    +-1 stream) inside `band`, Blackman-Harris window, DC bins excluded."""
+    +-1 stream) inside `band`, Blackman-Harris window, DC removed; bins below band[0] Hz excluded (by frequency)."""
     x = np.asarray(bits, dtype=np.float64) * 2.0 - 1.0
+    x = x - x.mean()
     n = len(x)
     w = blackmanharris(n, sym=False)
     X = np.abs(np.fft.rfft(x * w)) / (np.sum(w) / 2.0)   # sine amplitude
     f = np.arange(len(X)) * fs * OSR / n
     m = (f >= band[0]) & (f <= band[1])
-    m[: SIG_HALF_WIDTH + 1] = False
+    m[0] = False                                         # DC bin
     return float(20 * np.log10(X[m].max() + 1e-30))
