@@ -1,4 +1,4 @@
-# Digital area on GF180 cells (Task 4, early estimate)
+# Digital area on GF180 cells (Task 4 early estimate; Task 8 as-built at the end)
 
 Tool: `scripts/area_gf.sh <top> <files...>` (yosys `synth -flatten`, `dfflibmap`, `abc`, `stat -liberty`; generic, no timing-driven sizing, no buffers/CTS/fill).
 
@@ -49,3 +49,18 @@ Cheap area levers for the real RTL:
 - Non-reset flops for data delay lines (plain dff instead of dffrnq).
 - Circulating or fixed-pointer HB storage instead of muxed taps.
 - One shared accumulator across HB1 and HB2.
+
+## As built (Task 8: `codec_core`, real RTL)
+
+`scripts/area_gf.sh codec_core src/codec_core.v src/i2s_slave.v src/decim.v src/dac_dsm.v src/mult.v` (same generic flow, flattened):
+
+| Block | um^2 |
+|---|---|
+| `decim` (CIC3 + HB1/HB2 + rings, includes its `codec_mult` 6,847) | 71,335 |
+| `dac_dsm` | 26,742 |
+| `i2s_slave` | 6,032 |
+| `codec_core` glue (clk/4 divider, cfg sync, modulator bit, 11-bit clip counter) | ~1,293 |
+| **`codec_core` total** | **105,403** |
+
+That is **22.8 % below the 136,454 um^2 estimate** (the Task 7 levers worked: non-reset ring flops, one shared multiplier, polyphase storage; 519 dffq + 294 dffrnq + 8 dffsnq).
+Budget arithmetic with the 2x2 die of 231,396 um^2: cells alone are 45.6 % of the 2x2 (30.1 % of the 3x2); at 60 % utilization the macro is 175.7k um^2 = 75.9 % of the 2x2, leaving about 55.7k um^2 for analog and routing. The 2x2 needs at most ~121.2k um^2 of cells (500 fF, m = 4 analog), so there is ~15.8k um^2 (13 %) of margin. At +20 % (126.5k) it still fits at 60 % utilization only if the analog is below ~20k um^2; plan on the 2x2 with 3x2 as the fallback. Place-and-route buffers/CTS are still not included.
