@@ -37,8 +37,13 @@ OTA_UGB_REF = 100e3        # README "UGB ~100 kHz", STB testbench load 50 pF
 OTA_CL_REF = 50e-12
 GM_REF = 2 * math.pi * OTA_UGB_REF * OTA_CL_REF   # 31.4 uS
 OTA_SWING = (0.5, 3.0)     # README output swing -> V_CLIP 1.15 V at 1.65 V
-FC_REF = 10e3              # ASSUMPTION: flicker corner of the m=1 OTA, CT
-                           # (generic 0.18 um Kf ~ 1e-25 V^2F, W*L = 4 um^2)
+FC_REF = 10e3              # ASSUMPTION: flicker corner of the m=1 OTA, CT.
+                           # Input pair (spice netlist XM16/XM11, schematic
+                           # m=4): NMOS W/L = 8.5/1 um x 4 = 34 um^2 each;
+                           # generic Kf 1e-25..1e-24 V^2F gives a pair-only
+                           # corner ~1..10 kHz; tail/folding devices add more.
+FC_PESSIMISTIC = 100e3     # sensitivity case (small GF180 devices)
+OTA_PAIR_WL_UM2 = 8.5 * 1.0 * 4
 
 # MIM: gf180mcuD magic tech (libs.tech/magic/gf180mcuD.tech:4176) extracts
 # the MiM layer as cap_mim_2f0_m4m5_noshield; its ngspice model
@@ -62,8 +67,12 @@ DIG_UTIL = 0.60
 DIE_2X2 = 711.20 * 325.36
 DIE_3X2 = 1075.76 * 325.36
 
-# Allowances (brief: initially 2 x OTA area + 10 % routing)
-ALLOW_OTAS = 2             # input buffer, output stage + reference
+# Allowances.  The brief's initial 2 x OTA was too small: the input buffer
+# and the reference buffer each re-charge the 500 fF-class sampling cap
+# every 81 ns, so each is budgeted at the first integrator's size (m1); the
+# output stage (audio-rate, off-chip load) stays at 1 x OTA.
+ALLOW_BUF_LIKE_INT1 = 2    # input buffer + reference buffer, each ota(m1)
+ALLOW_OTAS = 1             # output stage, 1 x reference OTA
 COMP_SW_AREA = 0.5 * OTA_AREA   # ASSUMPTION: latch comparator, switches, clk
 ROUTING = 0.10
 
@@ -85,8 +94,9 @@ N_PCM = 4800
 LEAD = 480
 AMP_DBFS = -6.0
 DR_DBFS = -60.0
-TARGET_SNR = 86.0          # at -6 dBFS: DR ~92 dB, 7 dB over the 85 dB bench
+TARGET_DR = 91.0           # dB (-60 dBFS method): 6 dB over the 85 dB bench
                            # mark (margin for unmodelled buffer/bench noise)
+SENS_C = [200e-15, 500e-15, 1e-12]   # flicker-sensitivity rerun
 SEEDS = (0, 1, 2)          # noise seeds averaged (in power) per point
 
 
@@ -122,9 +132,12 @@ def mim_area(c):
 class Design:
     c: float
     m1: int
+    fc: float = FC_REF
 
-    # cap inventory from adc_behav's loop (Cs/Ci = Cdac/Ci = 1/4 on int1;
-    # Cs2/Ci2 = 1/4, Cdac2/Ci2 = 1/8 on int2)
+    # Cap inventory from adc_behav's loop.  int1 uses the SHARED-cap
+    # topology (ruling R14): Cs samples Vin, then is dumped onto +-Vref, so
+    # it is also the 1-bit feedback DAC cap (a1 = b1 = Cs/Ci = 1/4).  int2
+    # has unequal input/feedback gains (1/4, 1/8), so separate Cs2, Cdac2.
     @property
     def c2(self):
         return max(self.c / 4, MIM_C_MIN)
@@ -132,15 +145,25 @@ class Design:
     @property
     def caps(self):
         c, c2 = self.c, self.c2
-        return [c, c, 4 * c, c2, c2 / 2, 4 * c2]
+        return [c, 4 * c, c2, c2 / 2, 4 * c2]
+
+    def _stage(self, stage):
+        """(signal cap, total cap at the virtual ground excl. Cp, Ci)."""
+        if stage == 1:
+            return self.c, self.c, 4 * self.c
+        return self.c2, 1.5 * self.c2, 4 * self.c2
 
     def load(self, stage):
-        c = self.c if stage == 1 else self.c2
-        ci, cin = 4 * c, 2 * c if stage == 1 else 1.5 * c
-        nxt = self.c2 if stage == 1 else 0.0       # comparator ~ nothing
+        _, cin, ci = self._stage(stage)
+        nxt = self.c2 + 0.5 * self.c2 if stage == 1 else 0.0  # comp ~ 0
         cl = ci * (cin + C_PAR) / (ci + cin + C_PAR) + nxt + C_PAR
         beta = ci / (ci + cin + C_PAR)
         return cl, beta
+
+    def noise_gain(self, stage=1):
+        """Op-amp noise input referral g = (Cs + Cp)/Cs (shared Cs)."""
+        cs, cin, _ = self._stage(stage)
+        return (cin + C_PAR) / cs
 
     def m_req(self, stage):
         cl, beta = self.load(stage)
@@ -166,20 +189,25 @@ class Design:
 
     @property
     def analog_area(self):
-        return (self.mod_area + ALLOW_OTAS * OTA_AREA) * (1 + ROUTING)
+        return (self.mod_area + self.allow_area) * (1 + ROUTING)
+
+    @property
+    def allow_area(self):
+        return (ALLOW_BUF_LIKE_INT1 * ota_area(self.m1)
+                + ALLOW_OTAS * OTA_AREA)
 
     def noise_params(self):
         """SC integrator: op-amp thermal noise is sampled (folds), giving a
         per-sample variance g^2 * (8/3) kT beta / CL independent of gm, with
-        g = (Cs + Cdac)/Cs = 2 the input referral.  Flicker (CT density)
-        vn_ref^2 * FC_REF / m, also times g^2."""
+        g = (Cs + Cp)/Cs the input referral (same Cp as in beta and CL).
+        Flicker (CT density) vn_ref^2 * fc / m, also times g^2."""
         T = 300.0
         cl, beta = self.load(1)
-        g2 = 4.0
+        g2 = self.noise_gain(1) ** 2
         var_w = g2 * (8 / 3) * K_B * T * beta / cl
         s_w = var_w / (FS_MOD / 2)                      # V^2/Hz equivalent
         vn_ref2 = 2 * 16 * K_B * T / (3 * GM_REF)       # (37 nV/rtHz)^2
-        k1 = g2 * vn_ref2 * FC_REF / self.m1            # V^2 (PSD = k1/f)
+        k1 = g2 * vn_ref2 * self.fc / self.m1            # V^2 (PSD = k1/f)
         return NoiseParams(c_samp=self.c, opamp_vn=math.sqrt(s_w),
                            opamp_fc=k1 / s_w, comp_offset=COMP_OFFSET,
                            comp_hyst=COMP_HYST, jitter_rms=JITTER,
@@ -234,7 +262,15 @@ def run():
                   f"area={d.analog_area:8.0f} SNR={snr:6.2f} DR={d.dr:6.2f} "
                   f"hf={hf:7.2f}",
                   file=sys.stderr)
-    return ideal, rows
+    sens = []
+    for c in SENS_C:
+        for m in M_SWEEP:
+            d = Design(c, m, fc=FC_PESSIMISTIC)
+            if not d.settles or m > 16:
+                continue
+            d.dr = measure_dr(d.noise_params())
+            sens.append((d, measure(d.noise_params())[0]))
+    return ideal, rows, sens
 
 
 def plot(ideal, rows, path, pick=None):
@@ -261,7 +297,7 @@ def plot(ideal, rows, path, pick=None):
         ax.plot(d.analog_area / 1e3, s, "o", ms=14, mfc="none", mec="#f47230",
                 mew=2)
         ax.annotate("recommended", (d.analog_area / 1e3, s),
-                    textcoords="offset points", xytext=(-30, 12),
+                    textcoords="offset points", xytext=(10, 6),
                     fontsize=8, color="#444")
     ax.axhline(ideal[0], color="#9c9c9c", ls="--", lw=1)
     x0 = min(d.analog_area for d, _, _ in rows) / 1e3
@@ -269,10 +305,10 @@ def plot(ideal, rows, path, pick=None):
             f"noiseless ceiling {ideal[0]:.1f} dB (1-bit 2nd order + int16)",
             fontsize=8, color="#555")
     ax.axhline(79, color="#9c9c9c", ls=":", lw=1)
-    ax.text(x0 + 6, 79.3,
+    ax.text(x0 + 20, 79.3,
             "85 dB DR pass mark (= 79 dB at -6 dBFS)", fontsize=8,
             color="#555")
-    ax.set_ylim(78, 92)
+    ax.set_ylim(72, 92)
     ax.set_xlabel("estimated analog area, 1000 um^2 (modulator + allowances "
                   "+ 10 % routing)")
     ax.set_ylabel("SNR, 20 Hz-15 kHz, 1 kHz at -6 dBFS (dB)")
@@ -281,8 +317,8 @@ def plot(ideal, rows, path, pick=None):
     ax.grid(True, which="both", color="#e6e6e6", lw=0.6)
     for s in ("top", "right"):
         ax.spines[s].set_visible(False)
-    ax.legend(fontsize=8, frameon=False, loc="upper left",
-              bbox_to_anchor=(0.0, 0.93))
+    ax.legend(fontsize=8, frameon=False, loc="lower right",
+              bbox_to_anchor=(0.85, 0.02))
     fig.tight_layout()
     fig.savefig(path)
 
@@ -291,10 +327,10 @@ def fmt_k(a):
     return f"{a / 1e3:,.1f}k"
 
 
-def report(ideal, rows, path_md, png_name):
+def report(ideal, rows, path_md, png_name, sens=()):
     L = []
     w = L.append
-    best = [r for r in rows if r[1] >= TARGET_SNR]
+    best = [r for r in rows if r[0].dr >= TARGET_DR]
     pick = min(best, key=lambda r: r[0].analog_area) if best else None
     w("# ADC area-vs-quality study (Task 5)\n")
     w("Generated by `.venv/bin/python -m model.study` (model/study.py); "
@@ -314,6 +350,14 @@ def report(ideal, rows, path_md, png_name):
       "tone at -6 dBFS, and dynamic range (DR) = SNR of a 1 kHz tone at "
       "-60 dBFS + 60 dB, the AES17-style method datasheets use. Both are "
       "unweighted over 20 Hz-15 kHz.\n")
+    w("Topology assumed (ruling R14): single-ended switched-capacitor "
+      "integrators. In the first integrator the sampling cap Cs is shared "
+      "with the 1-bit feedback DAC: phase 1 samples Vin onto Cs, phase 2 "
+      "dumps Cs onto +Vref or -Vref (chosen by the comparator) into the "
+      "integrating cap Ci = 4 Cs. That gives the loop's a1 = b1 = 1/4 with "
+      "one cap, so there is no separate Cdac and the kT/C is 2kT/Cs per "
+      "sample. The second integrator's input and feedback gains differ "
+      "(1/4 and 1/8), so it has separate Cs2 and Cdac2.\n")
 
     pd = pick[0] if pick else None
     w("## Headline\n")
@@ -356,8 +400,8 @@ def report(ideal, rows, path_md, png_name):
       "physically invalid. m = op-amp size as multiples of the reference "
       "OTA (m x 15 uA, m x gm). m2 = second-integrator op-amp size "
       "(chosen automatically for settling). \"m needed\" is the settling "
-      "minimum before rounding up to a power of two (an m = 6 op-amp would "
-      "do for 500 fF and save about 2k um^2).\n")
+      "minimum before rounding up to a power of two (a non-power-of-two "
+      "op-amp, e.g. m = 6 for 1 pF, would save a little area).\n")
     w("| c_samp | op-amp m (I) | m needed | m2 | caps um^2 | analog um^2 | SNR @-6 dBFS | "
       "DR (-60 dBFS) | noise 15-24 kHz | die needed (dig 136k / 145k / 164k) | fits |")
     w("|---|---|---|---|---|---|---|---|---|---|---|")
@@ -393,9 +437,9 @@ def report(ideal, rows, path_md, png_name):
       f"noiseless floor of {inb:.1f} dBFS. So the 9 kHz-wide band above the "
       f"audio carries about {ideal[1] - inb + 10 * math.log10(15 / 9):.0f} dB "
       "more noise per Hz than the audio band, mostly folded quantization "
-      "noise, and it is still about 90 dB below full scale. In the pedal's "
+      "noise, and still far below full scale. In the pedal's "
       "distortion it could intermodulate into the audio band, but at "
-      "-88..-92 dBFS that product would sit well below the in-band floor "
+      f"{max(hfs):.0f}..{min(hfs):.0f} dBFS that product would sit well below the in-band floor "
       "for any realistic distortion; if it ever matters, a 15 kHz digital "
       "low-pass after the ADC removes it at no analog cost.\n")
 
@@ -417,13 +461,18 @@ def report(ideal, rows, path_md, png_name):
       "2.383e-10 F/m), the device the gf180mcuD magic tech extracts "
       "(`magic/gf180mcuD.tech` line 4176); DRC MIMTM.8a/.6/.3/.1 in "
       "`magic/gf180mcuD.tech` lines 3178-3196. |")
-    w("| Cap inventory | int1: Cs = Cdac = c, Ci = 4c; int2: c2 = max(c/4, "
-      "min MIM), Cdac2 = c2/2, Ci2 = 4 c2 | the loop scaling in "
-      "model/adc_behav.py (integrators peak < 1 V) |")
+    w("| Cap inventory | int1: Cs = c (shared with the DAC, R14), Ci = 4c; "
+      "int2: Cs2 = c2 = max(c/4, min MIM), Cdac2 = c2/2, Ci2 = 4 c2 | the "
+      "loop scaling in model/adc_behav.py (integrators peak < 1 V) |")
     w(f"| Comparator, switches, clocking | {COMP_SW_AREA:,.0f} um^2 "
       "(0.5 x OTA) | assumption |")
-    w(f"| Input buffer, output stage, reference | {ALLOW_OTAS} x OTA = "
-      f"{ALLOW_OTAS * OTA_AREA:,.0f} um^2 | brief allowance (initial) |")
+    w("| Input buffer + reference buffer | 2 x op-amp at the first "
+      "integrator's size, 2 x area(m1) | each must re-charge Cs every "
+      "81 ns, so they need the same speed as the integrator (raised from "
+      "the brief's initial 2 x OTA after review). A large off-chip-style "
+      "reference decap instead would be about +10k um^2 of MIM. |")
+    w(f"| Output stage | 1 x OTA = {OTA_AREA:,.0f} um^2 | audio-rate, "
+      "allowance |")
     w(f"| Routing | +{ROUTING:.0%} on all analog | brief allowance |")
     w(f"| Digital | {DIG_AS_BUILT:,} um^2 cells (+-20 %, central ~145k) at "
       f"{DIG_UTIL:.0%} utilization | docs/area.md (Task 4) |")
@@ -440,17 +489,29 @@ def report(ideal, rows, path_md, png_name):
     w("- kT/C: variance 2kT/C (sampling + integrating phase), C = c_samp.")
     w("- Op-amp thermal noise: in an SC integrator it is sampled over the "
       "op-amp's whole closed-loop bandwidth, so it behaves like kT/C of the "
-      "load: variance (Cs+Cdac)^2/Cs^2 x (8/3) kT beta / CL, independent of "
-      f"op-amp current (CL, beta from the cap inventory plus {C_PAR * 1e12:.1f} "
-      f"pF parasitic; e.g. 500 fF: CL = {cl * 1e12:.2f} pF, beta = {beta:.2f}). "
-      "This is why a bigger op-amp does not lower the white floor.")
+      "load: variance g^2 x (8/3) kT beta / CL, independent of op-amp "
+      "current. g = (Cs + Cp)/Cs is the input referral, and Cp = "
+      f"{C_PAR * 1e12:.1f} pF (assumed op-amp input + wiring parasitic) is the "
+      "same Cp used in beta and CL. Examples: 500 fF: g = "
+      f"{Design(500e-15, 4).noise_gain():.1f}, CL = {cl * 1e12:.2f} pF, beta = "
+      f"{beta:.2f}; 20 fF: g = {Design(20e-15, 4).noise_gain():.0f} (g^2 = "
+      f"{Design(20e-15, 4).noise_gain() ** 2:.0f}), which is why tiny caps "
+      "do much worse than kT/C alone predicts: the parasitic, not Cs, sets "
+      "the op-amp noise gain. A bigger op-amp does not lower this white "
+      "floor.")
     w(f"- Op-amp flicker: CT density vn_ref^2 x fc / f with vn_ref = "
       f"{math.sqrt(2 * 16 * K_B * 300 / (3 * GM_REF)) * 1e9:.0f} nV/rtHz "
       f"(2 x 16kT/3gm, gm = 2 pi x 100 kHz x 50 pF = {GM_REF * 1e6:.1f} uS) and "
       f"fc = {FC_REF / 1e3:.0f} kHz at m=1 (assumption), scaled 1/m "
-      "(m x the gate area), times the same x4 input referral. Bigger "
-      "op-amps help only through this term. Chopping or correlated double "
-      "sampling would remove most of it.")
+      "(m x the gate area), times the same g^2. Bigger op-amps help only "
+      "through this term. The corner is NOT validated: the reference OTA's "
+      "netlist (SCH/XSCHEM_SCH/SPICE_SCH, XM16/XM11; schematic m=4) has an "
+      f"NMOS input pair of W/L = 8.5/1 um x 4 = {OTA_PAIR_WL_UM2:.0f} um^2 per "
+      "device (the README says PMOS input; the netlist says NMOS). With a "
+      "generic 0.18 um Kf of 1e-25..1e-24 V^2F that pair alone gives a "
+      "corner of roughly 1-10 kHz, but the 2/3 um NMOS current sinks and "
+      "the PMOS folding devices add flicker too, so up to ~100 kHz is "
+      "credible for small GF180 devices. See the sensitivity table below.")
     w(f"- Settling: closed-loop bandwidth >= {F_CL_REQ / 1e6:.1f} MHz "
       "(7 time constants in 81 ns), so gm >= 2 pi (f_cl / beta) CL; m must "
       "be at least gm / 31.4 uS. Slew rate not checked.")
@@ -460,8 +521,34 @@ def report(ideal, rows, path_md, png_name):
       "included, all negligible at these values (tests show 20 mV offset "
       "costs < 0.5 dB).")
     w("- Integrator outputs clip at +-1.15 V (reference OTA 0.5-3.0 V "
-      "swing). Single-ended model; a fully differential version needs 2x "
-      "the caps for the same SNR, so the cap area per dB is the same.\n")
+      "swing). Single-ended model. A fully differential version at the "
+      "same per-node swing doubles the signal (2x amplitude) while each "
+      "side's kT/C adds, so it reaches the same SNR with the same total "
+      "cap (C/2 per side); cap area per dB is unchanged, and it buys much "
+      "better supply/substrate rejection (see Risks).\n")
+
+    if sens:
+        w(f"### Flicker sensitivity (fc = {FC_PESSIMISTIC / 1e3:.0f} kHz "
+          "instead of 10 kHz)\n")
+        w("| c_samp, m | DR fc=10k | DR fc=100k | SNR -6 dBFS fc=10k | "
+          "SNR fc=100k |")
+        w("|---|---|---|---|---|")
+        base = {(d.c, d.m1): (d.dr, sn) for d, sn, _ in rows}
+        for d, sn in sens:
+            b = base.get((d.c, d.m1))
+            if b:
+                w(f"| {d.c * 1e15:.0f} fF, m={d.m1} | {b[0]:.1f} dB | "
+                  f"{d.dr:.1f} dB | {b[1]:.1f} dB | {sn:.1f} dB |")
+        w("")
+        w("So the claim \"a bigger op-amp barely helps\" holds only for a "
+          "low flicker corner: at 10 kHz, m = 8 -> 16 changes DR by "
+          "< 0.5 dB; at 100 kHz each doubling of m buys about 1-1.5 dB. "
+          "The contingency if ngspice shows a high corner is chopping the "
+          "first op-amp (or correlated double sampling), which removes the "
+          "flicker term for a few switches, rather than doubling the "
+          "op-amp. An ngspice noise analysis of the actual first op-amp "
+          "(.noise with the PDK flicker models) is a Plan-2 must-do.\n")
+
     r_ct = 1 / (500e-15 * FS_MOD)
     w("If the integrators are continuous-time (CT, resistor + cap) instead: "
       "there is no kT/C and no half-clock settling requirement, and CT gives "
@@ -471,9 +558,9 @@ def report(ideal, rows, path_md, png_name):
       "nV/rtHz), only a few hundred um^2 of high-resistance poly "
       "(ppolyf_u_1k, 1 kohm/sq per sm141064.ngspice line 405). The "
       "integrating cap for the same 1/4-per-clock gain is 4/(R x 6.144 MHz) "
-      "= 4C, the same as the SC Ci, so CT saves only the Cs and Cdac caps "
-      "(1/3 of int1's cap area) and lets the op-amp be sized for loop gain "
-      "rather than settling (probably m = 2-4 instead of 4-8). Op-amp vn then "
+      "= 4C, the same as the SC Ci, so CT saves only the shared Cs "
+      "(1/5 of int1's cap area) and lets the op-amp be sized for loop gain "
+      "rather than settling. Op-amp vn then "
       "appears directly (no folding), so flicker matters more. The costs: "
       "RC varies about +-20 % so the loop coefficients drift, and clock "
       "jitter on the feedback DAC causes error on every transition (needs "
@@ -511,6 +598,28 @@ def report(ideal, rows, path_md, png_name):
       "of 60 %, the 2x2 holds about "
       f"{fmt_k(0.7 * DIE_2X2)} um^2 of cells before analog.\n")
 
+    w("## Risks / what Plan 2 must confirm in ngspice\n")
+    w("- This is a behavioural model only (float loop, noise sources "
+      "added at the input, settling as a pass/fail rule). Plan 2 must "
+      "simulate the real integrators: settling and slew in 81 ns with the "
+      "real op-amp, and op-amp noise including flicker (.noise).")
+    w(f"- Substrate and supply coupling: about {DIG_AS_BUILT // 1000}k um^2 "
+      "of switching digital sits beside a single-ended loop. Fully "
+      "differential integrators are the main defence; otherwise guard "
+      "rings, separate analog supply/ground straps, and on-chip analog "
+      "decaps are needed (not in the area budget beyond the 10 % routing).")
+    w("- Mid-rail / VCM noise adds straight to the input in a "
+      "single-ended design: the mid-rail reference needs its own filtering "
+      "and noise budget (VREF_NOISE here covers only the +-Vref feedback).")
+    w("- Input buffer and reference buffer must settle the Cs charge "
+      "every 81 ns; their sizing above is an allowance, not a design.")
+    w("- Slew rate of the first op-amp is not checked.")
+    w("- Idle tones: a 1-bit 2nd-order loop has idle tones near DC/small "
+      "inputs; the -60 dBFS DR measurement sees some of them, but a "
+      "dither/idle-channel check on the real design is needed.")
+    w("- Flicker corner unvalidated (see sensitivity table); chopping is "
+      "the contingency.\n")
+
     w("## Recommendation\n")
     if pick:
         d, s, hf = pick
@@ -520,15 +629,19 @@ def report(ideal, rows, path_md, png_name):
           f"{d.m1} ({d.m1 * 15} uA)** for the first integrator (second "
           f"integrator m = {d.m2}). The model gives {s:.1f} dB SNR at "
           f"-6 dBFS and {d.dr:.1f} dB dynamic range, "
-          f"{d.dr - 85:.0f} dB above the 85 dB bench pass mark and within "
+          f"{d.dr - 85:.0f} dB above the 85 dB bench pass mark (target "
+          f"was DR >= {TARGET_DR:.0f} dB, 6 dB of margin) and within "
           f"{ideal[0] - s:.1f} dB of the noiseless ceiling, for about "
           f"{a:,.0f} um^2 of analog including allowances. "
-          "Going bigger buys at most a couple of dB because the 1-bit "
-          "modulator and 16-bit output already limit the result; going "
-          f"smaller saves little (200 fF saves ~{a - min(r[0].analog_area for r in rows if r[0].c == 200e-15):,.0f} "
-          f"um^2, {(a - min(r[0].analog_area for r in rows if r[0].c == 200e-15)) / DIE_2X2:.1%} of the 2x2 die, "
-          "for ~1.5 dB less), because below ~1 pF the op-amps and "
-          "allowances, not the caps, set the area. This point "
+          "Going bigger buys little because the 1-bit modulator and 16-bit "
+          "output already limit the result, and a bigger op-amp costs "
+          "three times over (integrator + input buffer + reference "
+          "buffer); going smaller saves almost no area (the caps are a "
+          "small part) but loses ~2.5 dB at 200 fF. With a pessimistic "
+          f"{FC_PESSIMISTIC / 1e3:.0f} kHz flicker corner this point drops to "
+          f"{next((x.dr for x, _ in sens if x.c == d.c and x.m1 == d.m1), float('nan')):.1f} dB DR, "
+          "still above the pass mark; chopping the first op-amp is the "
+          "contingency, not upsizing. This point "
           f"fits 3x2 comfortably (die needed {fmt_k(die_needed(a, DIG_AS_BUILT))} "
           f"of {fmt_k(DIE_3X2)} um^2; {fmt_k(die_needed(a, DIG_HIGH))} even with "
           f"the digital at {fmt_k(DIG_HIGH)}). It fits 2x2 only if the digital comes down to "
@@ -537,11 +650,10 @@ def report(ideal, rows, path_md, png_name):
           "or packs denser than 60 %, which is exactly what Task 7 will "
           "try; the analog is not the problem, the digital is. So: pick this "
           "analog point now, plan on 3x2, and drop to 2x2 only if Task 7's "
-          "shrink lands. The two cheapest improvements to keep in mind for "
-          "Plan 2 are a real (SPICE) settling check on the first op-amp, "
-          "since its size is set by settling, not noise (m = 8 vs 16 "
-          "changes SNR by < 0.5 dB), and an optional 15 kHz digital "
-          "low-pass for the 15-24 kHz noise before the distortion.\n")
+          "shrink lands. Plan 2 must confirm in ngspice: first op-amp "
+          "settling/slew and flicker noise, buffer/reference settling, "
+          "and (strongly suggested) a fully differential loop for "
+          "substrate/supply rejection next to the digital.\n")
     else:
         w("No swept point reached the target; see the table.\n")
     with open(path_md, "w") as f:
@@ -550,9 +662,9 @@ def report(ideal, rows, path_md, png_name):
 
 
 def main():
-    ideal, rows = run()
+    ideal, rows, sens = run()
     png = "study-snr-vs-area.png"
-    pick = report(ideal, rows, os.path.join(DOCS, "study.md"), png)
+    pick = report(ideal, rows, os.path.join(DOCS, "study.md"), png, sens)
     plot(ideal, rows, os.path.join(DOCS, png), pick)
     print("ideal", ideal, "pick", pick and (pick[0].c, pick[0].m1, pick[1]))
 

@@ -8,6 +8,8 @@ How good should the on-chip ADC front end be? Better means a bigger sampling cap
 
 Signal chain modelled: input (volts about mid-rail, +-1.4 V full scale) -> 2nd-order 1-bit switched-capacitor modulator at 6.144 MHz (model/adc_behav.py, with noise) -> the real integer decimator (model/decimator.py) -> int16 PCM at 48 kHz -> SNR over 20 Hz-15 kHz (model.analysis.snr_db_pcm). Two numbers per point: SNR of a 1 kHz tone at -6 dBFS, and dynamic range (DR) = SNR of a 1 kHz tone at -60 dBFS + 60 dB, the AES17-style method datasheets use. Both are unweighted over 20 Hz-15 kHz.
 
+Topology assumed (ruling R14): single-ended switched-capacitor integrators. In the first integrator the sampling cap Cs is shared with the 1-bit feedback DAC: phase 1 samples Vin onto Cs, phase 2 dumps Cs onto +Vref or -Vref (chosen by the comparator) into the integrating cap Ci = 4 Cs. That gives the loop's a1 = b1 = 1/4 with one cap, so there is no separate Cdac and the kT/C is 2kT/Cs per sample. The second integrator's input and feedback gains differ (1/4 and 1/8), so it has separate Cs2 and Cdac2.
+
 ## Headline
 
 | | DR (-60 dBFS method) | SNR at -6 dBFS |
@@ -15,7 +17,7 @@ Signal chain modelled: input (volts about mid-rail, +-1.4 V full scale) -> 2nd-o
 | PCM1808 datasheet | 99 dB (A-weighted, 20 Hz-20 kHz, 24-bit output) | - |
 | 16-bit I2S word alone, theory | ~98 dB undithered over the full 24 kHz; ~93 dB with TPDF dither | - |
 | This chain, noiseless analog (best case) | 97.1 dB | 90.8 dB |
-| This chain, recommended point (500 fF, m=8) | **92.7 dB** | **86.8 dB** |
+| This chain, recommended point (500 fF, m=4) | **93.3 dB** | **87.3 dB** |
 | Bench pass mark (spec fallback) | 85 dB | - |
 
 Plainly: **the 16-bit I2S link caps this codec's best case near 93-96 dB DR** as datasheets measure it (20 kHz band, dither, real filters), whatever the analog does. The noiseless 97.1 dB above is measured over 20 Hz-15 kHz, which reads about 1-2 dB kinder than a 20 kHz band. So the PCM1808's 99 dB (which also gains ~2-3 dB from A-weighting and uses a 24-bit output) is not reachable and is not the target. The 1-bit 2nd-order modulator lands in the same range on its own, so the two limits are matched. The analog choice below trades a few dB inside that ceiling against area.
@@ -28,33 +30,34 @@ Noiseless ceiling: **90.8 dB** at -6 dBFS (DR 97.1 dB). It is set by the archite
 
 ## Sweep table
 
-Only points whose op-amp is big enough to settle in half a clock (0.1 % in 81 ns) are listed; smaller op-amps for that capacitor are physically invalid. m = op-amp size as multiples of the reference OTA (m x 15 uA, m x gm). m2 = second-integrator op-amp size (chosen automatically for settling). "m needed" is the settling minimum before rounding up to a power of two (an m = 6 op-amp would do for 500 fF and save about 2k um^2).
+Only points whose op-amp is big enough to settle in half a clock (0.1 % in 81 ns) are listed; smaller op-amps for that capacitor are physically invalid. m = op-amp size as multiples of the reference OTA (m x 15 uA, m x gm). m2 = second-integrator op-amp size (chosen automatically for settling). "m needed" is the settling minimum before rounding up to a power of two (a non-power-of-two op-amp, e.g. m = 6 for 1 pF, would save a little area).
 
 | c_samp | op-amp m (I) | m needed | m2 | caps um^2 | analog um^2 | SNR @-6 dBFS | DR (-60 dBFS) | noise 15-24 kHz | die needed (dig 136k / 145k / 164k) | fits |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 20 fF | 4 (60 uA) | 3.4 | 4 | 451 | 18,225 | 80.0 dB | 85.9 dB | -87.8 dBFS | 245.6k / 259.9k / 291.1k | 3x2 |
-| 20 fF | 8 (120 uA) | 3.4 | 4 | 451 | 22,953 | 80.0 dB | 86.1 dB | -87.9 dBFS | 250.4k / 264.6k / 295.9k | 3x2 |
-| 20 fF | 16 (240 uA) | 3.4 | 4 | 451 | 32,409 | 80.2 dB | 86.1 dB | -88.0 dBFS | 259.8k / 274.1k / 305.3k | 3x2 |
-| 50 fF | 4 (60 uA) | 2.6 | 4 | 527 | 18,309 | 82.7 dB | 88.6 dB | -89.4 dBFS | 245.7k / 260.0k / 291.2k | 3x2 |
-| 50 fF | 8 (120 uA) | 2.6 | 4 | 527 | 23,037 | 82.7 dB | 88.6 dB | -89.3 dBFS | 250.5k / 264.7k / 295.9k | 3x2 |
-| 50 fF | 16 (240 uA) | 2.6 | 4 | 527 | 32,492 | 82.8 dB | 88.8 dB | -89.5 dBFS | 259.9k / 274.2k / 305.4k | 3x2 |
-| 100 fF | 4 (60 uA) | 2.5 | 4 | 707 | 18,507 | 83.9 dB | 90.1 dB | -90.3 dBFS | 245.9k / 260.2k / 291.4k | 3x2 |
-| 100 fF | 8 (120 uA) | 2.5 | 4 | 707 | 23,235 | 84.3 dB | 90.2 dB | -90.4 dBFS | 250.7k / 264.9k / 296.1k | 3x2 |
-| 100 fF | 16 (240 uA) | 2.5 | 4 | 707 | 32,691 | 84.4 dB | 90.2 dB | -90.3 dBFS | 260.1k / 274.4k / 305.6k | 3x2 |
-| 200 fF | 4 (60 uA) | 2.9 | 4 | 1,060 | 18,895 | 85.1 dB | 91.3 dB | -91.0 dBFS | 246.3k / 260.6k / 291.8k | 3x2 |
-| 200 fF | 8 (120 uA) | 2.9 | 4 | 1,060 | 23,623 | 85.4 dB | 91.3 dB | -90.8 dBFS | 251.0k / 265.3k / 296.5k | 3x2 |
-| 200 fF | 16 (240 uA) | 2.9 | 4 | 1,060 | 33,078 | 85.5 dB | 91.5 dB | -90.9 dBFS | 260.5k / 274.7k / 306.0k | 3x2 |
-| 500 fF | 8 (120 uA) | 4.7 | 4 | 2,282 | 24,968 | 86.8 dB | 92.7 dB | -91.8 dBFS | 252.4k / 266.6k / 297.9k | 3x2 |
-| 500 fF | 16 (240 uA) | 4.7 | 4 | 2,282 | 34,423 | 87.3 dB | 92.9 dB | -91.3 dBFS | 261.8k / 276.1k / 307.3k | 3x2 |
-| 1000 fF | 8 (120 uA) | 7.9 | 4 | 4,301 | 27,189 | 87.7 dB | 93.7 dB | -92.0 dBFS | 254.6k / 268.9k / 300.1k | 3x2 |
-| 1000 fF | 16 (240 uA) | 7.9 | 4 | 4,301 | 36,644 | 88.1 dB | 93.9 dB | -91.6 dBFS | 264.1k / 278.3k / 309.6k | 3x2 |
-| 2000 fF | 16 (240 uA) | 14.4 | 4 | 8,242 | 40,979 | 88.8 dB | 94.6 dB | -91.6 dBFS | 268.4k / 282.6k / 313.9k | 3x2 |
+| 20 fF | 4 (60 uA) | 3.5 | 4 | 396 | 27,621 | 73.7 dB | 79.6 dB | -84.2 dBFS | 255.0k / 269.3k / 300.5k | 3x2 |
+| 20 fF | 8 (120 uA) | 3.5 | 4 | 396 | 41,804 | 74.4 dB | 80.3 dB | -84.3 dBFS | 269.2k / 283.5k / 314.7k | 3x2 |
+| 20 fF | 16 (240 uA) | 3.5 | 4 | 396 | 70,171 | 74.7 dB | 80.8 dB | -84.3 dBFS | 297.6k / 311.8k / 343.1k | 3x2 |
+| 50 fF | 4 (60 uA) | 2.4 | 4 | 472 | 27,704 | 78.8 dB | 84.7 dB | -87.7 dBFS | 255.1k / 269.4k / 300.6k | 3x2 |
+| 50 fF | 8 (120 uA) | 2.4 | 4 | 472 | 41,888 | 79.2 dB | 85.2 dB | -88.0 dBFS | 269.3k / 283.6k / 314.8k | 3x2 |
+| 50 fF | 16 (240 uA) | 2.4 | 4 | 472 | 70,255 | 79.5 dB | 85.5 dB | -88.0 dBFS | 297.7k / 311.9k / 343.2k | 3x2 |
+| 100 fF | 4 (60 uA) | 2.2 | 4 | 622 | 27,869 | 82.2 dB | 88.1 dB | -89.6 dBFS | 255.3k / 269.5k / 300.8k | 3x2 |
+| 100 fF | 8 (120 uA) | 2.2 | 4 | 622 | 42,052 | 82.5 dB | 88.6 dB | -89.7 dBFS | 269.5k / 283.7k / 315.0k | 3x2 |
+| 100 fF | 16 (240 uA) | 2.2 | 4 | 622 | 70,419 | 82.7 dB | 88.8 dB | -89.5 dBFS | 297.8k / 312.1k / 343.3k | 3x2 |
+| 200 fF | 4 (60 uA) | 2.3 | 4 | 911 | 28,187 | 84.8 dB | 90.8 dB | -90.7 dBFS | 255.6k / 269.9k / 301.1k | 3x2 |
+| 200 fF | 8 (120 uA) | 2.3 | 4 | 911 | 42,370 | 85.0 dB | 91.1 dB | -90.8 dBFS | 269.8k / 284.0k / 315.3k | 3x2 |
+| 200 fF | 16 (240 uA) | 2.3 | 4 | 911 | 70,737 | 85.3 dB | 91.3 dB | -90.7 dBFS | 298.2k / 312.4k / 343.6k | 3x2 |
+| 500 fF | 4 (60 uA) | 3.3 | 4 | 1,958 | 29,338 | 87.3 dB | 93.3 dB | -91.2 dBFS | 256.8k / 271.0k / 302.2k | 3x2 |
+| 500 fF | 8 (120 uA) | 3.3 | 4 | 1,958 | 43,522 | 87.6 dB | 93.6 dB | -91.6 dBFS | 270.9k / 285.2k / 316.4k | 3x2 |
+| 500 fF | 16 (240 uA) | 3.3 | 4 | 1,958 | 71,889 | 87.8 dB | 93.5 dB | -91.3 dBFS | 299.3k / 313.6k / 344.8k | 3x2 |
+| 1000 fF | 8 (120 uA) | 5.3 | 4 | 3,697 | 45,435 | 88.7 dB | 94.5 dB | -91.5 dBFS | 272.9k / 287.1k / 318.3k | 3x2 |
+| 1000 fF | 16 (240 uA) | 5.3 | 4 | 3,697 | 73,802 | 88.9 dB | 94.5 dB | -91.6 dBFS | 301.2k / 315.5k / 346.7k | 3x2 |
+| 2000 fF | 16 (240 uA) | 9.3 | 4 | 7,096 | 77,540 | 89.5 dB | 95.2 dB | -91.9 dBFS | 305.0k / 319.2k / 350.4k | 3x2 (not at +20 %) |
 
 Noiseless reference: SNR 90.8 dB, DR 97.1 dB, 15-24 kHz noise -92.5 dBFS. 2x2 die = 231,396 um^2, 3x2 = 350,009 um^2. "die needed" = digital cell area / 60% utilization + analog area, for the Task 4 as-built, central and +20 % digital estimates. Noise averaged over 3 seeds per point: expect about +-0.2 dB scatter.
 
 ### 15-24 kHz output noise floor
 
-The column "noise 15-24 kHz" is the integrated PCM noise between 15 kHz and 24 kHz (Nyquist), in dBFS. This band is outside the guaranteed passband: the decimator only rejects images that fold into 0-15 kHz (ruling R7), and shaped modulator noise from 24-33 kHz folds into 15-24 kHz with only about -48 dB of rejection. Measured: -92.5 dBFS noiseless and -92.0 to -87.8 dBFS across the sweep, versus an in-band (20 Hz-15 kHz, 15 kHz wide) noiseless floor of -96.8 dBFS. So the 9 kHz-wide band above the audio carries about 6 dB more noise per Hz than the audio band, mostly folded quantization noise, and it is still about 90 dB below full scale. In the pedal's distortion it could intermodulate into the audio band, but at -88..-92 dBFS that product would sit well below the in-band floor for any realistic distortion; if it ever matters, a 15 kHz digital low-pass after the ADC removes it at no analog cost.
+The column "noise 15-24 kHz" is the integrated PCM noise between 15 kHz and 24 kHz (Nyquist), in dBFS. This band is outside the guaranteed passband: the decimator only rejects images that fold into 0-15 kHz (ruling R7), and shaped modulator noise from 24-33 kHz folds into 15-24 kHz with only about -48 dB of rejection. Measured: -92.5 dBFS noiseless and -91.9 to -84.2 dBFS across the sweep, versus an in-band (20 Hz-15 kHz, 15 kHz wide) noiseless floor of -96.8 dBFS. So the 9 kHz-wide band above the audio carries about 6 dB more noise per Hz than the audio band, mostly folded quantization noise, and still far below full scale. In the pedal's distortion it could intermodulate into the audio band, but at -84..-92 dBFS that product would sit well below the in-band floor for any realistic distortion; if it ever matters, a 15 kHz digital low-pass after the ADC removes it at no analog cost.
 
 ## Area model, per block
 
@@ -62,9 +65,10 @@ The column "noise 15-24 kHz" is the integrated PCM noise between 15 kHz and 24 k
 |---|---|---|
 | Op-amp (each integrator) | reference OTA bbox 37.995 x 56.560 um = 2,149 um^2 at m=1; area(m) = 2,149 x (0.5 + 0.5 m) | chennakeshavadasa/LPCAS_TTGF0P3_TP1 @ 823d255, cell `combined$1` in SCH/XSCHEM_LAYOUT/TTGF0P3_LPCAS_FC_OTA.gds.gz, measured with gdstk (`measure_ota_gds`). Active (COMP) layer is 27% of the bbox; the 50/50 fixed/scaling split is an assumption. |
 | Capacitors | MIM 1.99 fF/um^2 + 0.2383 fF/um perimeter; square plate side s, footprint (s + 2.4 um)^2; minimum 5 x 5 um = 54.5 fF | `~/.ciel/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.tech/ngspice/sm141064_mim.ngspice` lines 252-254 (cap_mim_2f0_m4m5_noshield: c_cox = 1.99e-3 F/m^2, c_capsw = 2.383e-10 F/m), the device the gf180mcuD magic tech extracts (`magic/gf180mcuD.tech` line 4176); DRC MIMTM.8a/.6/.3/.1 in `magic/gf180mcuD.tech` lines 3178-3196. |
-| Cap inventory | int1: Cs = Cdac = c, Ci = 4c; int2: c2 = max(c/4, min MIM), Cdac2 = c2/2, Ci2 = 4 c2 | the loop scaling in model/adc_behav.py (integrators peak < 1 V) |
+| Cap inventory | int1: Cs = c (shared with the DAC, R14), Ci = 4c; int2: Cs2 = c2 = max(c/4, min MIM), Cdac2 = c2/2, Ci2 = 4 c2 | the loop scaling in model/adc_behav.py (integrators peak < 1 V) |
 | Comparator, switches, clocking | 1,074 um^2 (0.5 x OTA) | assumption |
-| Input buffer, output stage, reference | 2 x OTA = 4,298 um^2 | brief allowance (initial) |
+| Input buffer + reference buffer | 2 x op-amp at the first integrator's size, 2 x area(m1) | each must re-charge Cs every 81 ns, so they need the same speed as the integrator (raised from the brief's initial 2 x OTA after review). A large off-chip-style reference decap instead would be about +10k um^2 of MIM. |
+| Output stage | 1 x OTA = 2,149 um^2 | audio-rate, allowance |
 | Routing | +10% on all analog | brief allowance |
 | Digital | 136,454 um^2 cells (+-20 %, central ~145k) at 60% utilization | docs/area.md (Task 4) |
 
@@ -75,13 +79,28 @@ Caps sit on metal 4/5, so they could in principle stack over transistors; this s
 Assumed switched-capacitor (SC) integrators. Per modulator sample, referred to the input:
 
 - kT/C: variance 2kT/C (sampling + integrating phase), C = c_samp.
-- Op-amp thermal noise: in an SC integrator it is sampled over the op-amp's whole closed-loop bandwidth, so it behaves like kT/C of the load: variance (Cs+Cdac)^2/Cs^2 x (8/3) kT beta / CL, independent of op-amp current (CL, beta from the cap inventory plus 0.2 pF parasitic; e.g. 500 fF: CL = 1.07 pF, beta = 0.62). This is why a bigger op-amp does not lower the white floor.
-- Op-amp flicker: CT density vn_ref^2 x fc / f with vn_ref = 38 nV/rtHz (2 x 16kT/3gm, gm = 2 pi x 100 kHz x 50 pF = 31.4 uS) and fc = 10 kHz at m=1 (assumption), scaled 1/m (m x the gate area), times the same x4 input referral. Bigger op-amps help only through this term. Chopping or correlated double sampling would remove most of it.
+- Op-amp thermal noise: in an SC integrator it is sampled over the op-amp's whole closed-loop bandwidth, so it behaves like kT/C of the load: variance g^2 x (8/3) kT beta / CL, independent of op-amp current. g = (Cs + Cp)/Cs is the input referral, and Cp = 0.2 pF (assumed op-amp input + wiring parasitic) is the same Cp used in beta and CL. Examples: 500 fF: g = 1.4, CL = 0.91 pF, beta = 0.74; 20 fF: g = 11 (g^2 = 121), which is why tiny caps do much worse than kT/C alone predicts: the parasitic, not Cs, sets the op-amp noise gain. A bigger op-amp does not lower this white floor.
+- Op-amp flicker: CT density vn_ref^2 x fc / f with vn_ref = 38 nV/rtHz (2 x 16kT/3gm, gm = 2 pi x 100 kHz x 50 pF = 31.4 uS) and fc = 10 kHz at m=1 (assumption), scaled 1/m (m x the gate area), times the same g^2. Bigger op-amps help only through this term. The corner is NOT validated: the reference OTA's netlist (SCH/XSCHEM_SCH/SPICE_SCH, XM16/XM11; schematic m=4) has an NMOS input pair of W/L = 8.5/1 um x 4 = 34 um^2 per device (the README says PMOS input; the netlist says NMOS). With a generic 0.18 um Kf of 1e-25..1e-24 V^2F that pair alone gives a corner of roughly 1-10 kHz, but the 2/3 um NMOS current sinks and the PMOS folding devices add flicker too, so up to ~100 kHz is credible for small GF180 devices. See the sensitivity table below.
 - Settling: closed-loop bandwidth >= 13.7 MHz (7 time constants in 81 ns), so gm >= 2 pi (f_cl / beta) CL; m must be at least gm / 31.4 uS. Slew rate not checked.
 - Comparator offset 20 mV, hysteresis 10 mV, input-sampling jitter 100 ps rms, reference noise 10 uV rms in band: all included, all negligible at these values (tests show 20 mV offset costs < 0.5 dB).
-- Integrator outputs clip at +-1.15 V (reference OTA 0.5-3.0 V swing). Single-ended model; a fully differential version needs 2x the caps for the same SNR, so the cap area per dB is the same.
+- Integrator outputs clip at +-1.15 V (reference OTA 0.5-3.0 V swing). Single-ended model. A fully differential version at the same per-node swing doubles the signal (2x amplitude) while each side's kT/C adds, so it reaches the same SNR with the same total cap (C/2 per side); cap area per dB is unchanged, and it buys much better supply/substrate rejection (see Risks).
 
-If the integrators are continuous-time (CT, resistor + cap) instead: there is no kT/C and no half-clock settling requirement, and CT gives built-in anti-aliasing. The input resistor's 4kTR replaces kT/C: the same in-band noise as an SC c_samp of C needs R = 1/(C x 6.144 MHz) (500 fF -> 326 kohm, 73 nV/rtHz), only a few hundred um^2 of high-resistance poly (ppolyf_u_1k, 1 kohm/sq per sm141064.ngspice line 405). The integrating cap for the same 1/4-per-clock gain is 4/(R x 6.144 MHz) = 4C, the same as the SC Ci, so CT saves only the Cs and Cdac caps (1/3 of int1's cap area) and lets the op-amp be sized for loop gain rather than settling (probably m = 2-4 instead of 4-8). Op-amp vn then appears directly (no folding), so flicker matters more. The costs: RC varies about +-20 % so the loop coefficients drift, and clock jitter on the feedback DAC causes error on every transition (needs ~10 ps rms for 90 dB, where 100 ps is irrelevant in SC). For the area curve, CT would move each point left by roughly 15-30 % at most; it does not change the 2x2 vs 3x2 conclusion, which is set by the digital.
+### Flicker sensitivity (fc = 100 kHz instead of 10 kHz)
+
+| c_samp, m | DR fc=10k | DR fc=100k | SNR -6 dBFS fc=10k | SNR fc=100k |
+|---|---|---|---|---|
+| 200 fF, m=4 | 90.8 dB | 87.4 dB | 84.8 dB | 81.5 dB |
+| 200 fF, m=8 | 91.1 dB | 89.0 dB | 85.0 dB | 82.9 dB |
+| 200 fF, m=16 | 91.3 dB | 89.9 dB | 85.3 dB | 84.0 dB |
+| 500 fF, m=4 | 93.3 dB | 90.2 dB | 87.3 dB | 84.3 dB |
+| 500 fF, m=8 | 93.6 dB | 91.6 dB | 87.6 dB | 85.6 dB |
+| 500 fF, m=16 | 93.5 dB | 92.5 dB | 87.8 dB | 86.7 dB |
+| 1000 fF, m=8 | 94.5 dB | 92.8 dB | 88.7 dB | 86.7 dB |
+| 1000 fF, m=16 | 94.5 dB | 93.7 dB | 88.9 dB | 87.6 dB |
+
+So the claim "a bigger op-amp barely helps" holds only for a low flicker corner: at 10 kHz, m = 8 -> 16 changes DR by < 0.5 dB; at 100 kHz each doubling of m buys about 1-1.5 dB. The contingency if ngspice shows a high corner is chopping the first op-amp (or correlated double sampling), which removes the flicker term for a few switches, rather than doubling the op-amp. An ngspice noise analysis of the actual first op-amp (.noise with the PDK flicker models) is a Plan-2 must-do.
+
+If the integrators are continuous-time (CT, resistor + cap) instead: there is no kT/C and no half-clock settling requirement, and CT gives built-in anti-aliasing. The input resistor's 4kTR replaces kT/C: the same in-band noise as an SC c_samp of C needs R = 1/(C x 6.144 MHz) (500 fF -> 326 kohm, 73 nV/rtHz), only a few hundred um^2 of high-resistance poly (ppolyf_u_1k, 1 kohm/sq per sm141064.ngspice line 405). The integrating cap for the same 1/4-per-clock gain is 4/(R x 6.144 MHz) = 4C, the same as the SC Ci, so CT saves only the shared Cs (1/5 of int1's cap area) and lets the op-amp be sized for loop gain rather than settling. Op-amp vn then appears directly (no folding), so flicker matters more. The costs: RC varies about +-20 % so the loop coefficients drift, and clock jitter on the feedback DAC causes error on every transition (needs ~10 ps rms for 90 dB, where 100 ps is irrelevant in SC). For the area curve, CT would move each point left by roughly 15-30 % at most; it does not change the 2x2 vs 3x2 conclusion, which is set by the digital.
 
 ## Fitting the die
 
@@ -91,16 +110,26 @@ Digital area that would make 2x2 fit (60 % utilization), per analog point:
 
 | c_samp, m | analog um^2 | max digital cells for 2x2 | reduction needed vs 136k / 145k |
 |---|---|---|---|
-| 20 fF, m=4 | 18,225 | 127,902 | 6% / 12% |
-| 50 fF, m=4 | 18,309 | 127,852 | 6% / 12% |
-| 100 fF, m=4 | 18,507 | 127,733 | 6% / 12% |
-| 200 fF, m=4 | 18,895 | 127,501 | 7% / 12% |
-| 500 fF, m=8 | 24,968 | 123,857 | 9% / 15% |
-| 1000 fF, m=8 | 27,189 | 122,524 | 10% / 16% |
-| 2000 fF, m=16 | 40,979 | 114,250 | 16% / 21% |
+| 20 fF, m=4 | 27,621 | 122,265 | 10% / 16% |
+| 50 fF, m=4 | 27,704 | 122,215 | 10% / 16% |
+| 100 fF, m=4 | 27,869 | 122,116 | 11% / 16% |
+| 200 fF, m=4 | 28,187 | 121,925 | 11% / 16% |
+| 500 fF, m=4 | 29,338 | 121,235 | 11% / 16% |
+| 1000 fF, m=8 | 45,435 | 111,576 | 18% / 23% |
+| 2000 fF, m=16 | 77,540 | 92,314 | 32% / 36% |
 
 (Smallest valid op-amp for each cap shown.) Task 7's levers are non-reset flops for the delay lines (860 dffrnq flops are 47 % of the digital), circulating HB storage instead of muxed taps, and one shared accumulator. Utilization is the other lever: at 70 % instead of 60 %, the 2x2 holds about 162.0k um^2 of cells before analog.
 
+## Risks / what Plan 2 must confirm in ngspice
+
+- This is a behavioural model only (float loop, noise sources added at the input, settling as a pass/fail rule). Plan 2 must simulate the real integrators: settling and slew in 81 ns with the real op-amp, and op-amp noise including flicker (.noise).
+- Substrate and supply coupling: about 136k um^2 of switching digital sits beside a single-ended loop. Fully differential integrators are the main defence; otherwise guard rings, separate analog supply/ground straps, and on-chip analog decaps are needed (not in the area budget beyond the 10 % routing).
+- Mid-rail / VCM noise adds straight to the input in a single-ended design: the mid-rail reference needs its own filtering and noise budget (VREF_NOISE here covers only the +-Vref feedback).
+- Input buffer and reference buffer must settle the Cs charge every 81 ns; their sizing above is an allowance, not a design.
+- Slew rate of the first op-amp is not checked.
+- Idle tones: a 1-bit 2nd-order loop has idle tones near DC/small inputs; the -60 dBFS DR measurement sees some of them, but a dither/idle-channel check on the real design is needed.
+- Flicker corner unvalidated (see sensitivity table); chopping is the contingency.
+
 ## Recommendation
 
-Target **c_samp = 500 fF with an op-amp of m = 8 (120 uA)** for the first integrator (second integrator m = 4). The model gives 86.8 dB SNR at -6 dBFS and 92.7 dB dynamic range, 8 dB above the 85 dB bench pass mark and within 4.0 dB of the noiseless ceiling, for about 24,968 um^2 of analog including allowances. Going bigger buys at most a couple of dB because the 1-bit modulator and 16-bit output already limit the result; going smaller saves little (200 fF saves ~6,073 um^2, 2.6% of the 2x2 die, for ~1.5 dB less), because below ~1 pF the op-amps and allowances, not the caps, set the area. This point fits 3x2 comfortably (die needed 252.4k of 350.0k um^2; 297.9k even with the digital at 163.7k). It fits 2x2 only if the digital comes down to about 123,857 um^2 of cells (9% below the as-built estimate) or packs denser than 60 %, which is exactly what Task 7 will try; the analog is not the problem, the digital is. So: pick this analog point now, plan on 3x2, and drop to 2x2 only if Task 7's shrink lands. The two cheapest improvements to keep in mind for Plan 2 are a real (SPICE) settling check on the first op-amp, since its size is set by settling, not noise (m = 8 vs 16 changes SNR by < 0.5 dB), and an optional 15 kHz digital low-pass for the 15-24 kHz noise before the distortion.
+Target **c_samp = 500 fF with an op-amp of m = 4 (60 uA)** for the first integrator (second integrator m = 4). The model gives 87.3 dB SNR at -6 dBFS and 93.3 dB dynamic range, 8 dB above the 85 dB bench pass mark (target was DR >= 91 dB, 6 dB of margin) and within 3.5 dB of the noiseless ceiling, for about 29,338 um^2 of analog including allowances. Going bigger buys little because the 1-bit modulator and 16-bit output already limit the result, and a bigger op-amp costs three times over (integrator + input buffer + reference buffer); going smaller saves almost no area (the caps are a small part) but loses ~2.5 dB at 200 fF. With a pessimistic 100 kHz flicker corner this point drops to 90.2 dB DR, still above the pass mark; chopping the first op-amp is the contingency, not upsizing. This point fits 3x2 comfortably (die needed 256.8k of 350.0k um^2; 302.2k even with the digital at 163.7k). It fits 2x2 only if the digital comes down to about 121,235 um^2 of cells (11% below the as-built estimate) or packs denser than 60 %, which is exactly what Task 7 will try; the analog is not the problem, the digital is. So: pick this analog point now, plan on 3x2, and drop to 2x2 only if Task 7's shrink lands. Plan 2 must confirm in ngspice: first op-amp settling/slew and flicker noise, buffer/reference settling, and (strongly suggested) a fully differential loop for substrate/supply rejection next to the digital.
