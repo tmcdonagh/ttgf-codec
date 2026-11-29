@@ -21,8 +21,8 @@ that KLayout/Magic come from docker instead of Nix.
 | tt-gds-action | `~/tools/ttgf/tt-gds-action` @ ttgf26c (df73a1e), read for versions only |
 | LibreLane | 3.0.14 (venv `~/tools/venv-ll`, Python 3.11.18); tt-gds-action pins 3.0.14 for gf180mcuD |
 | LibreLane image | `ghcr.io/librelane/librelane:3.0.14` sha256:f91b21d75f79871f9ccf37451020b5d2f7b3236881a997ff709c561e8280a30f (Magic 8.3.623, Netgen 1.5.316, Yosys 0.62, OpenROAD dcf36133, KLayout 0.30.7) |
-| KLayout for precheck | 0.30.12, TinyTapeout's Ubuntu 24.04 deb (the one tt-gds-action installs), in local image `tt-klayout:0.30.12` built from `~/tools/ttgf/klayout-img/Dockerfile` |
-| precheck wrappers | `~/tools/ttgf/bin-precheck/{magic,klayout}` (docker, `/home/tom` and `/tmp` mounted 1:1) |
+| KLayout for precheck | 0.30.12, TinyTapeout's Ubuntu 24.04 deb (the one tt-gds-action installs), in local image `tt-klayout:0.30.12` built from `scripts/tooling/klayout.Dockerfile` |
+| precheck wrappers | `scripts/tooling/bin-precheck/{magic,klayout}` (docker, `$HOME` and `/tmp` mounted 1:1) |
 | ciel | 2.6.1 (in venv-ll) |
 | Docker | 29.1.3 |
 | Project venv | `.venv` (system Python 3.14.4): numpy 2.5.5, scipy 1.18.1, pytest 8.4.2, cocotb 2.1.0 |
@@ -37,6 +37,49 @@ that KLayout/Magic come from docker instead of Nix.
   assembly (Magic), LVS and precheck.
 
 Fetch: `source ~/tools/venv-ll/bin/activate && ciel fetch --pdk-family gf180mcu <hash>`.
+
+## Setup from scratch
+
+Everything outside the repo is created by `scripts/tooling/setup_tools.sh`
+(idempotent, ~10 GB of downloads). Needs docker (user in the `docker` group),
+git, and `python3.11` or `uv`. It does, in order:
+
+```
+# 1. LibreLane venv (Python 3.11; LibreLane 3.0.14 supports 3.10-3.12)
+python3.11 -m venv ~/tools/venv-ll        # or: uv venv --seed --python 3.11 ~/tools/venv-ll
+# 2. TT repos
+git clone https://github.com/TinyTapeout/tt-support-tools.git ~/tools/ttgf/tt-support-tools
+git -C ~/tools/ttgf/tt-support-tools checkout main          # tested at 21568ef (TT_TOOLS_REF=21568ef to pin)
+git clone https://github.com/TinyTapeout/tt-gds-action.git ~/tools/ttgf/tt-gds-action
+git -C ~/tools/ttgf/tt-gds-action checkout ttgf26c          # df73a1e; reference only
+# 3. Python packages, three separate installs (tt-support-tools pins klayout==0.29.12,
+#    precheck needs klayout>=0.30.8, so the precheck pins go last and win)
+~/tools/venv-ll/bin/python -m pip install librelane==3.0.14          # brings ciel 2.6.1
+~/tools/venv-ll/bin/python -m pip install -r ~/tools/ttgf/tt-support-tools/requirements.txt
+~/tools/venv-ll/bin/python -m pip install -r ~/tools/ttgf/tt-support-tools/precheck/requirements.txt
+#    tested result: klayout 0.30.14 (python module), gdstk 0.9.52,
+#    yowasp-yosys 0.63.0.0.post1107, PyYAML 6.0.2, chevron 0.14.0
+# 4. PDKs (both hashes)
+~/tools/venv-ll/bin/ciel fetch --pdk-family gf180mcu 54435919abffb937387ec956209f9cf5fd2dfbee   # harden
+~/tools/venv-ll/bin/ciel fetch --pdk-family gf180mcu e8daeda73ca8f5814dbc0b11d1d05802251a3750   # assembly/LVS/precheck
+# 5. docker images
+docker pull ghcr.io/librelane/librelane:3.0.14
+docker build -t tt-klayout:0.30.12 -f scripts/tooling/klayout.Dockerfile scripts/tooling
+```
+
+In-repo tooling (`scripts/tooling/`):
+
+- `setup_tools.sh`: the steps above.
+- `klayout.Dockerfile`: Ubuntu 24.04 + TinyTapeout's `klayout_0.30.12-1_ubuntu24.04_amd64.deb`.
+- `bin-precheck/magic`, `bin-precheck/klayout`: docker wrappers (`$HOME`
+  and `/tmp` mounted 1:1, so PDK_ROOT and the repo must be under `$HOME`).
+  `precheck_local.sh` puts them first on PATH; `assemble_top.py` uses the magic one.
+- `preflight.sh`: sourced by the scripts; missing venv / PDK / tt-support-tools /
+  docker image / input file -> `preflight: ... not found` + a fix hint, exit 2.
+  Overrides: `VENV`, `TOOLS`, `TTGF`, `HARDEN_PDK`, `PRECHECK_PDK`, `MAGIC`.
+
+The project venv (`.venv`, models + cocotb) is separate: `python3 -m venv
+.venv && .venv/bin/pip install -r model/requirements.txt`.
 
 ## Commands (from the repo root)
 
@@ -127,7 +170,7 @@ as `<top>.v`, `pdk.json`), then:
 ```
 cd ~/tools/ttgf/tt-support-tools/precheck
 PDK_ROOT=~/.ciel/ciel/gf180mcu/versions/e8daeda73ca8f5814dbc0b11d1d05802251a3750 PDK=gf180mcuD \
-  PATH=~/tools/ttgf/bin-precheck:$PATH \
+  PATH=<repo>/scripts/tooling/bin-precheck:$PATH \
   python precheck.py --gds <repo>/tt_submission/tt_um_tmcdonagh_codec.gds --tech gf180mcuD
 ```
 
@@ -168,6 +211,24 @@ result: Circuits match uniquely.`; the extracted top has
 - The 9 Via3 cuts of the q -> ua[0] stack deleted: `lvs_top.sh` reports
   `Top level cell failed pin matching`, `LVS FAIL`, exit 1.
 
+## First push / CI checklist
+
+When Thomas pushes plan-1 (or main), the template's workflows run
+`gds` (custom_gds: copies `gds/`, `lef/`, `src/project.v`, renders a PNG),
+`precheck` and `viewer`, plus `docs`. The CI checks out tt-support-tools
+**`main` at run time** (not 21568ef) and uses Nix KLayout, so check:
+
+1. `gds` job green and the `tt_submission` artifact contains
+   `tt_um_tmcdonagh_codec.{gds,oas,lef,v}`; the PNG render step only warns on failure.
+2. `precheck` job: the same 12 rows as the local table above, all passing. Compare
+   the "Run precheck" log against `tt_submission/precheck_results.md` locally.
+3. If CI fails and local passes: `git -C ~/tools/ttgf/tt-support-tools log 21568ef..origin/main -- precheck tech/gf180mcuD`
+   for new checks / DEF changes, and the PDK hash in `tt-gds-action/precheck/action.yml`
+   at `ttgf26c` (still e8daeda?). Update the local clone, re-run
+   `scripts/precheck_local.sh`, then fix and record the delta here.
+4. `docs` job: `tt_tool.py --check-docs` passes locally; the PDF step is untested here.
+5. Never submit a GDS without a clean local harden + precheck of that exact tree.
+
 ## Gotchas
 
 1. LibreLane CLI: `--docker-no-tty` must come **before** `--dockerized`
@@ -202,14 +263,18 @@ result: Circuits match uniquely.`; the extracted top has
    `results.md` to `tt_submission/precheck_results.md`.
 10. The template's `.gitignore` does not ignore `gds/` or `lef/`, and the gds
     workflow reads `gds/<top>.gds` / `lef/<top>.lef`: layout lives in-repo.
-11. `tt_tool.py --check-docs` fails on the template's placeholder
+11. Re-running `assemble_top.py` rewrites `gds/<top>.gds` with new GDS
+    timestamps (different md5, identical geometry per KLayout `LayoutDiff`).
+    Don't commit a rebuild that changes nothing; `git checkout gds/` instead.
+12. `tt_tool.py --check-docs` fails on the template's placeholder
     `docs/info.md`; it now has real (short) sections and passes.
 
 ## Open items for later tasks
 
 - TT digital outputs (`uo_out`, `uio_out`, `uio_oe`) are undriven in the
-  spike. The real design must drive them (from codec_core, or tie cells).
+  spike (`TODO(Plan 3)` in `src/project.v`). The real design must drive them
+  (from codec_core, or tie cells).
 - The GitHub `gds`/`precheck` workflows have not run yet (needs a push by
-  Thomas). Expect them to match: same tt-support-tools main, same PDK hash.
+  Thomas); see the checklist above.
 - Analog layout will be drawn into this same top cell; `assemble_top.py` is
   the place where macro placement, routes and analog sub-cells get stitched.

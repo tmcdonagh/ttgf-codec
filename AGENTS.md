@@ -25,6 +25,8 @@ not in this repo.
 
 Full commands, tool versions and gotchas: `docs/flow-notes.md`.
 
+- One-time toolchain setup (venv-ll, TT repos, PDKs, docker images): `scripts/tooling/setup_tools.sh`
+
 - Python venv (models, cocotb): `python3 -m venv .venv && .venv/bin/pip install -r model/requirements.txt`
 - Harden the digital macro: `scripts/harden_macro.sh spike_core` (LibreLane 3.0.14, docker)
 - Assemble the top layout (Magic): `python3 scripts/assemble_top.py` -> `gds/`, `lef/`

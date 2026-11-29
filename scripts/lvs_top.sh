@@ -12,8 +12,13 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TOP="$(sed -nE 's/^[[:space:]]*top_module:[[:space:]]*"([^"]+)".*/\1/p' "$REPO/info.yaml")"
 MACRO=spike_core
 export PDK_ROOT="$HOME/.ciel/ciel/gf180mcu/versions/$PRECHECK_PDK" PDK=gf180mcuD
+source "$REPO/scripts/tooling/preflight.sh"
+need_dir "$PDK_ROOT/$PDK" "gf180mcu PDK $PRECHECK_PDK"
+need_docker "$IMG"
 SC="$PDK_ROOT/$PDK/libs.ref/gf180mcu_fd_sc_mcu7t5v0/spice/gf180mcu_fd_sc_mcu7t5v0.spice"
 GDS="${GDS:-$REPO/gds/$TOP.gds}"
+need_file "$GDS" "layout to check" "run python3 scripts/assemble_top.py"
+need_file "$REPO/macro/$MACRO/out/$MACRO.pnl.v" "macro netlist" "run scripts/harden_macro.sh $MACRO"
 OUT="${OUT:-$REPO/lvs}"; rm -rf "$OUT"; mkdir -p "$OUT"
 cat >"$OUT/extract.tcl" <<TCL
 drc off

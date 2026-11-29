@@ -13,7 +13,7 @@ All coordinates are derived from the macro LEF and the template DEF, so a
 re-hardened macro with moved pins still lines up (or the asserts fire).
 
 Usage: scripts/assemble_top.py            (Magic runs via a docker wrapper)
-Env:   MAGIC (default ~/tools/ttgf/bin-precheck/magic),
+Env:   MAGIC (default scripts/tooling/bin-precheck/magic),
        PDK_ROOT (default: the ciel gf180mcu version pinned by TT precheck)
 """
 import os
@@ -31,7 +31,24 @@ PRECHECK_PDK = "e8daeda73ca8f5814dbc0b11d1d05802251a3750"
 PDK_ROOT = os.environ.get(
     "PDK_ROOT", os.path.expanduser(f"~/.ciel/ciel/gf180mcu/versions/{PRECHECK_PDK}")
 )
-MAGIC = os.environ.get("MAGIC", os.path.expanduser("~/tools/ttgf/bin-precheck/magic"))
+MAGIC = os.environ.get("MAGIC", os.path.join(REPO, "scripts/tooling/bin-precheck/magic"))
+
+
+def preflight():
+    """Fail early with a fix hint when an input or tool is missing."""
+    import shutil
+    checks = [
+        (os.path.isfile(MACRO_GDS) and os.path.isfile(MACRO_LEF),
+         f"macro views missing ({MACRO_GDS}, .lef)", f"run scripts/harden_macro.sh {MACRO}"),
+        (os.path.isfile(DEF), f"template DEF missing ({DEF})", "restore def/ from git"),
+        (os.path.isdir(os.path.join(PDK_ROOT, "gf180mcuD")), f"PDK not found at {PDK_ROOT}",
+         "run scripts/tooling/setup_tools.sh"),
+        (os.access(MAGIC, os.X_OK), f"magic wrapper not executable ({MAGIC})", "set MAGIC"),
+        (shutil.which("docker") is not None, "docker not on PATH", "install docker"),
+    ]
+    for ok, what, fix in checks:
+        if not ok:
+            sys.exit(f"preflight: {what}\npreflight: fix: {fix}")
 
 # Macro placement (lower-left of the macro in the top cell, um). X0 puts the
 # macro's q pin over ua[0]; both are multiples of the 0.56 um site / 3.92 um row.
@@ -82,6 +99,7 @@ def def_pins(path):
 
 
 def main():
+    preflight()
     mp = lef_pins(MACRO_LEF)
     tp, (die_w, die_h) = def_pins(DEF)
     size = re.search(r"SIZE (\S+) BY (\S+) ;", open(MACRO_LEF).read())

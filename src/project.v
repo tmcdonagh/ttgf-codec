@@ -28,6 +28,9 @@ module tt_um_tmcdonagh_codec (
     input  wire       rst_n     // reset_n - low to reset
 );
 
+  // TODO(Plan 3): drive uo_out/uio_out/uio_oe (undriven in the Task 1 spike;
+  // the real top must drive every TT digital output, from codec_core or tie cells).
+
   spike_core core (
       .VDPWR(VDPWR),
       .VGND (VGND),
