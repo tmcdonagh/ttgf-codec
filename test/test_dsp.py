@@ -15,7 +15,7 @@ import vectors as V
 RIFF_S = float(os.environ.get("DSP_RIFF_S", "0.5"))   # riff length, seconds
 
 
-async def run(dut, bits=None, pcm=None, ce_ph=1, load_at=37):
+async def run(dut, bits=None, pcm=None, ce_ph=1, load_at=37, extra_frames=0):
     """Reset, start the bench, wait for done. Returns (decim samples,
     clip flags, dac bits) as recorded by tb_dsp.v."""
     dut.rst_n.value = 0
@@ -23,7 +23,7 @@ async def run(dut, bits=None, pcm=None, ce_ph=1, load_at=37):
     dut.ce_ph.value = ce_ph
     dut.load_at.value = load_at
     dut.decim_on.value = int(bits is not None)
-    dut.dac_nbits.value = 0 if pcm is None else len(pcm) * V.OSR
+    dut.dac_nbits.value = 0 if pcm is None else (len(pcm) + extra_frames) * V.OSR
     if bits is not None:
         V.write_bits("dsp_bits_in.txt", bits)
     if pcm is not None:
@@ -42,6 +42,12 @@ async def run(dut, bits=None, pcm=None, ce_ph=1, load_at=37):
     if pcm is not None:
         dbits = V.read_bits("dsp_dac_out.txt")
     return samples, clips, dbits
+
+
+def longest_run(bits):
+    edges = np.flatnonzero(np.diff(bits)) + 1
+    idx = np.concatenate(([0], edges, [len(bits)]))
+    return int(np.max(np.diff(idx)))
 
 
 def first_mismatch(a, b):
@@ -78,10 +84,12 @@ async def test_dac_bit_exact(dut):
 
 @cocotb.test()
 async def test_decim_overload(dut):
-    """All ones saturates at +32767 with clip; then 1010 returns to |x| <= 1."""
-    n1, n2 = 64, 64                                  # output samples
+    """All ones saturates at +32767 with clip; then 1010 returns to |x| <= 1;
+    then all zeros gives -32768 with clip."""
+    n1, n2, n3 = 64, 64, 64                          # output samples
     bits = np.concatenate([np.ones(n1 * V.OSR, dtype=np.uint8),
-                           np.tile(np.array([1, 0], dtype=np.uint8), n2 * V.OSR // 2)])
+                           np.tile(np.array([1, 0], dtype=np.uint8), n2 * V.OSR // 2),
+                           np.zeros(n3 * V.OSR, dtype=np.uint8)])
     want = V.golden_decim(bits)
     got, clips, _ = await run(dut, bits=bits, ce_ph=3)
     got, clips = got[:len(want)], clips[:len(want)]
@@ -89,8 +97,13 @@ async def test_decim_overload(dut):
     assert i is None, f"sample {i}: rtl {got[i]} model {want[i]}"
     assert np.all(got[16:n1] == 32767), got[:n1]
     assert np.all(clips[16:n1] == 1), clips[:n1]
-    assert np.all(np.abs(got[n1 + 16:].astype(int)) <= 1), got[n1:]
-    assert not clips[n1 + 16:].any()
+    mid = slice(n1 + 16, n1 + n2)
+    assert np.all(np.abs(got[mid].astype(int)) <= 1), got[n1:n1 + n2]
+    assert not clips[mid].any()
+    # all zeros: exactly -32768 with no stage saturating; clip by R17
+    low = slice(n1 + n2 + 16, n1 + n2 + n3)
+    assert np.all(got[low] == -32768), got[n1 + n2:]
+    assert np.all(clips[low] == 1), clips[n1 + n2:]
 
 
 @cocotb.test()
@@ -108,3 +121,26 @@ async def test_dac_fullscale(dut):
     assert len(got) == len(want)
     i = first_mismatch(got, want)
     assert i is None, f"bit {i} (sample {i // V.OSR}): rtl {got[i]} model {want[i]}"
+
+
+@cocotb.test()
+async def test_dac_loads_stop(dut):
+    """sample_load stops after a large-amplitude segment (R18): u holds at
+    last << 7, never beyond; after 2 frames without a load the DAC acts as a
+    load of 0 (= the model fed the last sample once more, then zeros) and
+    settles to the idle 50 % stream."""
+    n, extra = 32, 12
+    pcm = np.full(n, 30000, dtype=np.int16)
+    pcm[: n // 2] = np.linspace(0, 30000, n // 2).astype(np.int16)
+    _, _, got = await run(dut, pcm=pcm, load_at=37, extra_frames=extra)
+    assert len(got) == (n + extra) * V.OSR
+    want = V.golden_dac(np.concatenate([pcm, [pcm[-1]], np.zeros(extra - 1, np.int16)]))
+    i = first_mismatch(got, want)
+    assert i is None, f"bit {i} (frame {i // V.OSR}): rtl {got[i]} model {want[i]}"
+    umin, umax = int(dut.u_min.value.to_signed()), int(dut.u_max.value.to_signed())
+    assert umax <= int(pcm[-1]) << 7 and umin >= 0, (umin, umax)
+    assert umax == int(pcm[-1]) << 7                  # held, then ramped to 0
+    idle = got[(n + 4) * V.OSR:].reshape(-1, V.OSR)   # 2 frames to stop + ramp + settle
+    m = idle.mean(axis=1)
+    assert np.all(np.abs(m - 0.5) <= 0.01), m
+    assert longest_run(idle.ravel()) <= 4

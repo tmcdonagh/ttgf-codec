@@ -13,7 +13,9 @@
 //   32-bit accumulator, out = sat16((acc + 2^14) >>> 15), evaluated on the
 //   odd (newer) input of each pair, zero history.
 //   clip = 1 on a sample if any stage saturated since the previous sample
-//   (CIC on a full-scale 1-stream, or an HB output).
+//   (CIC on a full-scale 1-stream, or an HB output), or if the sample is
+//   +32767 or -32768 (ruling R17: an all-zeros stream gives exactly -32768
+//   with no stage saturating).
 //
 // Latency: the bit that completes output n is bit 128n+127; sample_valid
 // for it follows that bit's mod_ce by at most ~340 clk (HB2 job end, see
@@ -95,7 +97,9 @@ endmodule
 module decim (
     input  wire        clk,
     input  wire        rst_n,
-    input  wire        mod_ce,
+    input  wire        mod_ce,      // period must be exactly 4 clk (fixed clk/4
+                                    // divider in the top): the CIC strobes and
+                                    // the HB cycle budget assume it
     input  wire        bit_in,
     output reg  [15:0] sample,
     output reg         sample_valid,
@@ -260,7 +264,7 @@ module decim (
           if (stage) begin
             sample       <= res;
             sample_valid <= 1'b1;
-            clip         <= clip_pend | acc_sat;
+            clip         <= clip_pend | acc_sat | (res == 16'h7fff) | (res == 16'h8000);
             clip_pend    <= 1'b0;
             st           <= S_IDLE;
           end else if (fin1_done) begin
@@ -275,6 +279,13 @@ module decim (
 `ifndef SYNTHESIS
       if (o1_ins && pend1) $display("ERROR decim: HB1 job overrun at %t", $time);
       if (cic_ev && (req_e1 || req_o1)) $display("ERROR decim: CIC ring insert overrun at %t", $time);
+      if (o2_ins && pend2) $display("ERROR decim: HB2 job overrun at %t", $time);
+      // an even-ring insert must not land between a job's request and its
+      // centre-tap op (the centre reads the oldest even word)
+      if (e1_ins && (pend1 || (st == S_RUN && !stage && centre)))
+        $display("ERROR decim: HB1 even insert before the centre op at %t", $time);
+      if (e2_ins && pend2)
+        $display("ERROR decim: HB2 even insert before the centre op at %t", $time);
 `endif
     end
   end

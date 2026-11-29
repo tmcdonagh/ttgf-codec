@@ -9,7 +9,9 @@
 //  dac_dsm: sample_load every 512 clk (first at clk `load_at` after go),
 //           samples from DSP_PCM_IN (hex lines); bit_out is recorded at
 //           every mod_ce from the one after the first load's first bit
-//           into DSP_DAC_OUT ('0'/'1' chars), dac_nbits bits in total.
+//           into DSP_DAC_OUT ('0'/'1' chars), dac_nbits bits in total
+//           (loads stop when the pcm file ends; u_min/u_max then track
+//           the interpolator).
 module tb_dsp ();
   reg clk = 1'b0;
   always #20 clk = ~clk;             // 25 MHz-ish; only the cycle count matters
@@ -55,11 +57,23 @@ module tb_dsp ();
   reg        lfirst = 1'b1;
   reg [15:0] tmp;
   integer    tail = 0;
+  // DAC interpolator range once the pcm file is exhausted (loads stopped)
+  reg                loads_done = 1'b0;
+  reg signed [23:0]  u_min = 24'sd0, u_max = 24'sd0;
+  always @(posedge clk)
+    if (!loads_done) begin
+      u_min <= u_dac.u;
+      u_max <= u_dac.u;
+    end else begin
+      if (u_dac.u < u_min) u_min <= u_dac.u;
+      if (u_dac.u > u_max) u_max <= u_dac.u;
+    end
 
   // bench state is cleared by rst_n (cocotb runs several tests per sim)
   always @(negedge rst_n) begin
     armed = 1'b0; done = 1'b0; tail = 0; nrec = 0; lfirst = 1'b1; lcnt = 9'd0;
     dac_go = 1'b0; dac_rec = 1'b0; bits_eof = 1'b0; sample_load = 1'b0;
+    loads_done = 1'b0;
   end
 
   always @(posedge go) begin
@@ -95,7 +109,8 @@ module tb_dsp ();
         if (r == 1) begin
           pcm <= tmp;
           sample_load <= 1'b1;
-        end
+        end else
+          loads_done <= 1'b1;
         lfirst <= 1'b0;
         lcnt <= 9'd0;
       end else

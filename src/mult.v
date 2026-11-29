@@ -46,9 +46,11 @@ module codec_mult #(
     output reg                      done
 );
   localparam PW = AW + BW;
+  localparam CW = $clog2(BW + 1);          // iteration counter width
+  localparam [CW-1:0] NIT = BW;
 
   reg signed [AW-1:0] ra;    // captured multiplicand
-  reg        [3:0]    cnt;   // iterations left (0 = idle)
+  reg        [CW-1:0] cnt;   // iterations left (0 = idle)
 
   wire signed [AW:0] sum = {p[PW-1], p[PW-1:BW]} + (p[0] ? {ra[AW-1], ra} : {(AW+1){1'b0}});
 
@@ -56,21 +58,21 @@ module codec_mult #(
     if (start) begin
       ra <= a;
       p  <= {{AW{1'b0}}, b};
-    end else if (cnt != 4'd0)
+    end else if (cnt != {CW{1'b0}})
       p  <= {sum, p[BW-1:1]};
   end
 
   always @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
-      cnt  <= 4'd0;
+      cnt  <= {CW{1'b0}};
       done <= 1'b0;
     end else begin
       done <= 1'b0;
       if (start)
-        cnt <= BW[3:0];
-      else if (cnt != 4'd0) begin
-        cnt  <= cnt - 4'd1;
-        done <= (cnt == 4'd1);
+        cnt <= NIT;
+      else if (cnt != {CW{1'b0}}) begin
+        cnt  <= cnt - 1'b1;
+        done <= (cnt == {{(CW-1){1'b0}}, 1'b1});
       end
     end
   end

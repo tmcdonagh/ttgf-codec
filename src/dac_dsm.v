@@ -16,11 +16,18 @@
 //   y    = v2 >= 0 ? +2^22 : -2^22  bit_out = (y > 0)
 // Interpolation without a `prev` register: at a load,
 //   step = sample - u[23:7]
-// and u keeps running. After exactly 128 mod_ce per sample u = prev << 7
-// with zero fraction, so u_k = (prev << 7) + (cur - prev)*(k+1), exactly the
-// model. If a frame ever has 127/129 mod_ce (I2S relock), u is off by one
-// step at the load and the next segment still lands on cur << 7 (+ the old
-// fraction, < 1 LSB): no drift, no wrap (u has one guard bit, step 18 bits).
+// and u += step on the next 128 mod_ce only (ncnt counts mod_ce since the
+// load), so u lands on and then HOLDS at cur << 7 (ruling R18). With a load
+// every 128 mod_ce (normal I2S) u = prev << 7 with zero fraction at each
+// load, so u_k = (prev << 7) + (cur - prev)*(k+1): exactly the model.
+// A 129-mod_ce frame just holds one extra bit; a 127-mod_ce frame (early
+// load) leaves u one step short and the next segment lands on cur << 7 plus
+// the old fraction (< 1 LSB; u has one guard bit, step 18 bits).
+// Loads stop (I2S unlocked, BCLK gone): after 256 mod_ce without a load
+// the modulator acts as if a load of 0 arrived on that mod_ce (and every
+// 256 after): u ramps to 0 over 128 bits and the output becomes the idle
+// 50 % stream. So the stream equals the model fed the last sample once more
+// and then zeros.
 // The first bit of a segment is the first mod_ce at or after the load
 // (step_now bypasses the step register when they coincide).
 // Nothing runs until the first sample_load, so the bitstream from then on
@@ -51,10 +58,16 @@ module dac_dsm (
   reg signed [17:0] step;
   reg signed [25:0] v1;
   reg signed [27:0] v2;
+  reg        [8:0]  ncnt;   // mod_ce since the last (real or silent) load, sat. 256
 
-  wire signed [17:0] step_new = $signed({{2{sample[15]}}, sample}) - $signed({u[23], u[23:7]});
-  wire signed [17:0] step_now = sample_load ? step_new : step;
   wire               ce       = mod_ce && (run || sample_load);
+  wire               silent   = ce && ncnt[8] && !sample_load;  // 256 without a load
+  wire               load     = sample_load || silent;
+  wire        [15:0] smp      = sample_load ? sample : 16'd0;
+
+  wire signed [17:0] step_new = $signed({{2{smp[15]}}, smp}) - $signed({u[23], u[23:7]});
+  wire signed [17:0] step_now = load ? step_new : step;
+  wire               adv      = ce && (load || ncnt[8:7] == 2'b00);   // < 128
 
   wire signed [23:0] uu  = u - (u >>> 2);
   wire signed [26:0] v1s = $signed({v1[25], v1}) + $signed({{3{uu[23]}}, uu})
@@ -69,16 +82,19 @@ module dac_dsm (
       {run, ce1, ce2} <= 3'b000;
       u       <= 24'sd0;
       step    <= 18'sd0;
+      ncnt    <= 9'd0;
       v1      <= 26'sd0;
       v2      <= 28'sd0;
       bit_out <= 1'b0;          // y = -2^22
     end else begin
       {ce1, ce2} <= {ce, ce1};
-      if (sample_load) begin
+      if (load) begin
         step <= step_new;
-        run  <= 1'b1;
-      end
-      if (ce)  u  <= u + step_now;
+        ncnt <= {8'd0, ce};
+      end else if (ce && !ncnt[8])
+        ncnt <= ncnt + 9'd1;
+      if (sample_load) run <= 1'b1;
+      if (adv) u <= u + step_now;
       if (ce1) v1 <= v1n;
       if (ce2) begin
         v2      <= v2n;
