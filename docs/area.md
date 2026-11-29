@@ -1,0 +1,37 @@
+# Digital area on GF180 cells (Task 4, early estimate)
+
+Tool: `scripts/area_gf.sh <top> <files...>` (yosys `synth -flatten`, `dfflibmap`, `abc`, `stat -liberty`; generic, no timing-driven sizing, no buffers/CTS/fill).
+
+Liberty (tt, 25 C, 3.3 V, 7-track 5 V-family cell library, the same SCL as the Task 1 macro harden):
+`~/.ciel/ciel/gf180mcu/versions/54435919abffb937387ec956209f9cf5fd2dfbee/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lib/gf180mcu_fd_sc_mcu7t5v0__tt_025C_3v30.lib`
+
+## GF-vs-SKY scale (B7 sanity check)
+
+B7 `tt_um_tmcdonagh_guitar_pedal` (src/*.v): **127,003 um^2** on GF180 vs 40,227 um^2 on sky130 generic = **3.16x**.
+(Apply ~3.2x to any sky130-derived number.)
+
+## Block estimate (throwaway `scripts/area_estimate.v`)
+
+| Block | um^2 |
+|---|---|
+| CIC3 R=32 (3 integrators + 3 combs + comb delays, 17-bit) | 24,692 |
+| DAC delta-sigma (23-bit interpolator, V1=26, V2=28 bits, 3/4 shift-subtract) | 20,958 |
+| Serial multiplier (B7 `mult.v` 17x12, as-is) | 7,701 |
+| HB1 (11x16 delay line, 32-bit acc, tap mux/ROM) + HB2 (19x16) + step FSM, by difference | ~83,100 |
+| **Total (est_top)** | **136,454** |
+
+Assumptions: HB stages use a symmetric pre-add feeding one shared multiplier; coefficient "ROM" is a stand-in XOR of the counter (real ROM is probably a bit larger); no output registers/IO sync, no I2S/SPI/config logic, no dither (none in model); B7's multiplier is 17x12, whereas Q15 coefficients and 16-bit samples would want ~17x16 (a few % more); no hold/clock-tree/buffer overhead from place-and-route. Treat as +-25%, probably biased low (missing I/O, config, test logic, CTS/buffers).
+
+## Budget arithmetic
+
+DEF DIEAREA (tt-support-tools `tech/gf180mcuD/def/analog/`, 2000 DBU/um):
+- 2x2: 711.20 x 325.36 um = 231,402 um^2 = 0.231 mm^2
+- 3x2: 1075.76 x 325.36 um = 350,017 um^2 = 0.350 mm^2
+
+| | 2x2 | 3x2 |
+|---|---|---|
+| Digital cell area 136,454 um^2 | 59.0% | 39.0% |
+| Macro footprint at 60% utilization (227,423 um^2) | 98.3% | 65.0% |
+| Left for analog + routing, at 60% util | ~4,000 um^2 | ~122,600 um^2 |
+
+Conclusion: at 60% utilization the digital estimate alone consumes essentially the whole 2x2 die; with analog, 2x2 only works if the digital shrinks substantially (narrower datapaths, fewer HB taps, higher utilization such as 70-75%, or time-multiplexing registers into latches/SRAM-like storage) or the project moves to 3x2. The dominant term is the ~800 flip-flops of delay lines and CIC state.
