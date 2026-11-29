@@ -20,7 +20,7 @@ B7 `tt_um_tmcdonagh_guitar_pedal` (src/*.v): **127,003 um^2** on GF180 vs 40,227
 | HB1 (11x16 delay line, 32-bit acc, tap mux/ROM) + HB2 (19x16) + step FSM, by difference | ~83,100 |
 | **Total (est_top)** | **136,454** |
 
-Assumptions: HB stages use a symmetric pre-add feeding one shared multiplier; coefficient "ROM" is a stand-in XOR of the counter (real ROM is probably a bit larger); no output registers/IO sync, no I2S/SPI/config logic, no dither (none in model); B7's multiplier is 17x12, whereas Q15 coefficients and 16-bit samples would want ~17x16 (a few % more); no hold/clock-tree/buffer overhead from place-and-route. Treat as +-25%, probably biased low (missing I/O, config, test logic, CTS/buffers).
+Assumptions: HB stages use a symmetric pre-add feeding one shared multiplier; coefficient "ROM" is a stand-in XOR of the counter (real ROM is probably a bit larger); no output registers/IO sync, no I2S/SPI/config logic, no dither (none in model); B7's multiplier is 17x12, whereas Q15 coefficients and 16-bit samples would want ~17x16 (a few % more); no hold/clock-tree/buffer overhead from place-and-route. See the uncertainty section below: treat as +-20%, central about 140-145k.
 
 ## Budget arithmetic
 
@@ -34,4 +34,17 @@ DEF DIEAREA (tt-support-tools `tech/gf180mcuD/def/analog/`, 2000 DBU/um):
 | Macro footprint at 60% utilization (227,423 um^2) | 98.3% | 65.0% |
 | Left for analog + routing, at 60% util | ~4,000 um^2 | ~122,600 um^2 |
 
-Conclusion: at 60% utilization the digital estimate alone consumes essentially the whole 2x2 die; with analog, 2x2 only works if the digital shrinks substantially (narrower datapaths, fewer HB taps, higher utilization such as 70-75%, or time-multiplexing registers into latches/SRAM-like storage) or the project moves to 3x2. The dominant term is the ~800 flip-flops of delay lines and CIC state.
+## Uncertainty and conclusion
+
+The estimate has biases in both directions.
+- Over-built (about 8-15k um^2): modulo-indexed 11:1 / 19:1 tap muxes (`dl[k % NT]`), a separate 32-bit accumulator per HB although the multiplier is shared, and about 591 enable mux2s on the dffrnq delay-line flops.
+- Under-built (about +15-35k um^2): no I2S/config/synchronizers/output registers, an XOR stand-in for the coefficient ROM, the 17x12 multiplier instead of 17x16, and no CTS/buffering.
+
+Net: treat 136k as +-20%, central about 140-145k. The design has 860 dffrnq_1 flops (about 74.6 um^2 each, about 64.2k um^2, 47% of the total), so storage dominates.
+
+At 60% utilization the digital macro is about 0.23-0.24 mm^2 (98-103% of the 2x2 die before analog). 2x2 is marginal and 3x2 is comfortable (65-70%).
+
+Cheap area levers for the real RTL:
+- Non-reset flops for data delay lines (plain dff instead of dffrnq).
+- Circulating or fixed-pointer HB storage instead of muxed taps.
+- One shared accumulator across HB1 and HB2.
