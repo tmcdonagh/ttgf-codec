@@ -31,7 +31,12 @@ def _snr(x, f0, fs_x, band):
     x = x - x.mean()
     p = _power_spectrum(x)
     f = np.arange(len(p)) * fs_x / n
-    k0 = int(round(f0 * n / fs_x))
+    kf = f0 * n / fs_x
+    k0 = int(round(kf))
+    if abs(kf - k0) > 1e-6:
+        raise ValueError(
+            f"f0={f0} Hz is not an FFT bin centre for n={n} at fs={fs_x} "
+            f"(bin {kf:.6f}); use an integer number of cycles in the record")
     sig = slice(max(k0 - SIG_HALF_WIDTH, 0), k0 + SIG_HALF_WIDTH + 1)
     in_band = (f >= band[0]) & (f <= band[1])
     in_band[0] = False                                   # never count DC
@@ -45,8 +50,10 @@ def _snr(x, f0, fs_x, band):
 def snr_db_pcm(samples, f0, fs, band=(20, 15000)):
     """SNR (dB) of PCM `samples` at rate `fs`.
 
-    Method: Blackman-Harris windowed FFT (use an f0 with an integer number
-    of cycles in the record: off-bin tones leak ~-90 dB and cap the result).  Signal = power in the +-8 bins
+    REQUIREMENT: f0 must have an integer number of cycles in the record
+    (f0*len/fs integer within 1e-6); otherwise ValueError is raised, because
+    off-bin tones leak ~-90 dB and would silently cap the result.
+    Method: Blackman-Harris windowed FFT.  Signal = power in the +-8 bins
     around f0; noise = all other power within `band` (DC bins excluded).
     Harmonics therefore count as noise (this is SINAD).
     """
