@@ -43,10 +43,12 @@ def test_output_is_bits():
 
 
 def test_ideal_matches_theory(ideal_snr):
-    assert ideal_snr >= 95.0, f"ideal SNR {ideal_snr:.2f} dB"
+    # R12: 1-bit 2nd-order in-band floor (-101.6 dBFS) + int16 output rounding (~-101 dBFS) cap PCM SNR at -6 dBFS near 90.8 dB; same cause as R9.
+    assert ideal_snr >= 90.0, f"ideal SNR {ideal_snr:.2f} dB"
 
 
 def test_ktc_scaling():
+    # R13: swing reduced to 0.14 V so both caps stay kT/C-noise-limited.
     # Only kT/C noise.  At the nominal 1.4 V swing a 500 fF cap
     # (-100.8 dBFS in band) sits below the ideal quantization + int16
     # floor (~-97 dBFS), so it would not be noise-limited.  Use a 0.14 V

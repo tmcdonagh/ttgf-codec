@@ -24,9 +24,10 @@ Assumptions: HB stages use a symmetric pre-add feeding one shared multiplier; co
 
 ## Budget arithmetic
 
-DEF DIEAREA (tt-support-tools `tech/gf180mcuD/def/analog/`, 2000 DBU/um):
-- 2x2: 711.20 x 325.36 um = 231,402 um^2 = 0.231 mm^2
-- 3x2: 1075.76 x 325.36 um = 350,017 um^2 = 0.350 mm^2
+DEF DIEAREA (tt-support-tools @ 7d2d2ef `tech/gf180mcuD/def/analog/`, 2000 DBU/um; the non-`_pgvaa` variants):
+- 2x2: `tt_analog_2x2.def` DIEAREA (0 0) (1422400 650720) = 711.20 x 325.36 um = 231,396.03 um^2 = 0.231 mm^2
+- 3x2: `tt_analog_3x2.def` DIEAREA (0 0) (2151520 650720) = 1075.76 x 325.36 um = 350,009.27 um^2 = 0.350 mm^2
+(Earlier revisions of this file said 231,402 / 350,017 um^2, an arithmetic slip; the percentages below are unchanged at this precision.)
 
 | | 2x2 | 3x2 |
 |---|---|---|

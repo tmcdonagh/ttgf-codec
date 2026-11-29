@@ -84,6 +84,7 @@ F0 = 1000
 N_PCM = 4800
 LEAD = 480
 AMP_DBFS = -6.0
+DR_DBFS = -60.0
 TARGET_SNR = 86.0          # at -6 dBFS: DR ~92 dB, 7 dB over the 85 dB bench
                            # mark (margin for unmodelled buffer/bench noise)
 SEEDS = (0, 1, 2)          # noise seeds averaged (in power) per point
@@ -185,22 +186,29 @@ class Design:
                            vref_noise=VREF_NOISE, T=T)
 
 
-def tone(n_pcm, swing=1.4):
+def tone(n_pcm, swing=1.4, amp_dbfs=AMP_DBFS):
     t = np.arange(n_pcm * OSR) / FS_MOD
-    return swing * 10 ** (AMP_DBFS / 20) * np.sin(2 * np.pi * F0 * t + 0.3)
+    return swing * 10 ** (amp_dbfs / 20) * np.sin(2 * np.pi * F0 * t + 0.3)
 
 
-def measure(p, seeds=SEEDS):
-    """(SNR 20..15k dB at -6 dBFS, noise 15..24 kHz in dBFS), noise powers
+def measure(p, seeds=SEEDS, amp_dbfs=AMP_DBFS):
+    """(SNR 20..15k dB at amp_dbfs, noise 15..24 kHz in dBFS), noise powers
     averaged over `seeds`."""
     snr, hf = [], []
     for seed in seeds:
-        y = decimate(adc_modulate(tone(LEAD + N_PCM, p.swing), p, seed=seed))
+        x = tone(LEAD + N_PCM, p.swing, amp_dbfs)
+        y = decimate(adc_modulate(x, p, seed=seed))
         y = y[LEAD:LEAD + N_PCM]
         snr.append(snr_db_pcm(y, F0, FS))
         hf.append(snr_db_pcm(y, F0, FS, band=(15000, 23990)))
     pw = lambda v: -10 * np.log10(np.mean(10 ** (-np.asarray(v) / 10)))
-    return pw(snr), AMP_DBFS - pw(hf)
+    return pw(snr), amp_dbfs - pw(hf)
+
+
+def measure_dr(p, seeds=SEEDS):
+    """Dynamic range (dB), AES17-style: SNR+N of a -60 dBFS 1 kHz tone
+    + 60 dB, 20 Hz..15 kHz, unweighted."""
+    return measure(p, seeds, DR_DBFS)[0] - DR_DBFS
 
 
 def die_needed(analog, digital):
@@ -212,7 +220,7 @@ def dig_max_2x2(analog):
 
 
 def run():
-    ideal = measure(NoiseParams())
+    ideal = measure(NoiseParams()) + (measure_dr(NoiseParams()),)
     rows = []
     for c in C_SWEEP:
         for m in M_SWEEP:
@@ -220,9 +228,11 @@ def run():
             if not d.settles:
                 continue
             snr, hf = measure(d.noise_params())
+            d.dr = measure_dr(d.noise_params())
             rows.append((d, snr, hf))
             print(f"c={c*1e15:6.0f} fF m={m:2d} m2={d.m2} "
-                  f"area={d.analog_area:8.0f} SNR={snr:6.2f} hf={hf:7.2f}",
+                  f"area={d.analog_area:8.0f} SNR={snr:6.2f} DR={d.dr:6.2f} "
+                  f"hf={hf:7.2f}",
                   file=sys.stderr)
     return ideal, rows
 
@@ -300,14 +310,41 @@ def report(ideal, rows, path_md, png_name):
       "scale) -> 2nd-order 1-bit switched-capacitor modulator at 6.144 MHz "
       "(model/adc_behav.py, with noise) -> the real integer decimator "
       "(model/decimator.py) -> int16 PCM at 48 kHz -> SNR over 20 Hz-15 kHz "
-      "(model.analysis.snr_db_pcm). Test tone 1 kHz at -6 dBFS. Dynamic "
-      "range is about SNR(-6 dBFS) + 6 dB, because the noise floor does not "
-      "depend on the signal here.\n")
+      "(model.analysis.snr_db_pcm). Two numbers per point: SNR of a 1 kHz "
+      "tone at -6 dBFS, and dynamic range (DR) = SNR of a 1 kHz tone at "
+      "-60 dBFS + 60 dB, the AES17-style method datasheets use. Both are "
+      "unweighted over 20 Hz-15 kHz.\n")
+
+    pd = pick[0] if pick else None
+    w("## Headline\n")
+    w("| | DR (-60 dBFS method) | SNR at -6 dBFS |")
+    w("|---|---|---|")
+    w(f"| PCM1808 datasheet | 99 dB "
+      "(A-weighted, 20 Hz-20 kHz, 24-bit output) | - |")
+    w("| 16-bit I2S word alone, theory | ~98 dB undithered over the full "
+      "24 kHz; ~93 dB with TPDF dither | - |")
+    w(f"| This chain, noiseless analog (best case) | {ideal[2]:.1f} dB | "
+      f"{ideal[0]:.1f} dB |")
+    if pd:
+        w(f"| This chain, recommended point ({pd.c * 1e15:.0f} fF, m={pd.m1}) "
+          f"| **{pd.dr:.1f} dB** | **{pick[1]:.1f} dB** |")
+    w("| Bench pass mark (spec fallback) | 85 dB | - |")
+    w("")
+    w("Plainly: **the 16-bit I2S link caps this codec's best case near "
+      "93-96 dB DR** as datasheets measure it (20 kHz band, dither, real "
+      "filters), whatever the analog does. The noiseless "
+      f"{ideal[2]:.1f} dB above is measured over 20 Hz-15 kHz, which reads "
+      "about 1-2 dB kinder than a 20 kHz band. So the PCM1808's 99 dB "
+      "(which also gains ~2-3 dB from A-weighting and uses a 24-bit "
+      "output) is not reachable and is not the target. The 1-bit "
+      "2nd-order modulator lands in the same range on its own, so the two "
+      "limits are matched. The analog choice below trades a few dB inside "
+      "that ceiling against area.\n")
 
     w("## The curve\n")
     w(f"![SNR vs area]({png_name})\n")
-    w(f"Noiseless ceiling: **{ideal[0]:.1f} dB** at -6 dBFS (DR about "
-      f"{ideal[0] + 6:.0f} dB). It is set by the architecture, not the analog: "
+    w(f"Noiseless ceiling: **{ideal[0]:.1f} dB** at -6 dBFS (DR "
+      f"{ideal[2]:.1f} dB). It is set by the architecture, not the analog: "
       "the 1-bit 2nd-order modulator leaves about -102 dBFS of quantization "
       "noise in 20 Hz-15 kHz, and the 16-bit output word adds about "
       "-101 dBFS of rounding noise. Analog noise only adds on top of that, "
@@ -322,7 +359,7 @@ def report(ideal, rows, path_md, png_name):
       "minimum before rounding up to a power of two (an m = 6 op-amp would "
       "do for 500 fF and save about 2k um^2).\n")
     w("| c_samp | op-amp m (I) | m needed | m2 | caps um^2 | analog um^2 | SNR @-6 dBFS | "
-      "~DR | noise 15-24 kHz | die needed (dig 136k / 145k / 164k) | fits |")
+      "DR (-60 dBFS) | noise 15-24 kHz | die needed (dig 136k / 145k / 164k) | fits |")
     w("|---|---|---|---|---|---|---|---|---|---|---|")
     for d, s, hf in rows:
         a = d.analog_area
@@ -333,10 +370,10 @@ def report(ideal, rows, path_md, png_name):
                "3x2 (not at +20 %)" if need[0] <= DIE_3X2 else "no")
         w(f"| {d.c * 1e15:.0f} fF | {d.m1} ({d.m1 * 15} uA) | "
           f"{d.m_req(1):.1f} | {d.m2} | "
-          f"{d.cap_area:,.0f} | {a:,.0f} | {s:.1f} dB | {s + 6:.0f} dB | "
+          f"{d.cap_area:,.0f} | {a:,.0f} | {s:.1f} dB | {d.dr:.1f} dB | "
           f"{hf:.1f} dBFS | {' / '.join(fmt_k(n) for n in need)} | {fit} |")
     w("")
-    w(f"Noiseless reference: SNR {ideal[0]:.1f} dB, 15-24 kHz noise "
+    w(f"Noiseless reference: SNR {ideal[0]:.1f} dB, DR {ideal[2]:.1f} dB, 15-24 kHz noise "
       f"{ideal[1]:.1f} dBFS. 2x2 die = {DIE_2X2:,.0f} um^2, 3x2 = "
       f"{DIE_3X2:,.0f} um^2. \"die needed\" = digital cell area / "
       f"{DIG_UTIL:.0%} utilization + analog area, for the Task 4 as-built, "
@@ -482,8 +519,8 @@ def report(ideal, rows, path_md, png_name):
         w(f"Target **c_samp = {d.c * 1e15:.0f} fF with an op-amp of m = "
           f"{d.m1} ({d.m1 * 15} uA)** for the first integrator (second "
           f"integrator m = {d.m2}). The model gives {s:.1f} dB SNR at "
-          f"-6 dBFS (about {s + 6:.0f} dB dynamic range), "
-          f"{s + 6 - 85:.0f} dB above the 85 dB bench pass mark and within "
+          f"-6 dBFS and {d.dr:.1f} dB dynamic range, "
+          f"{d.dr - 85:.0f} dB above the 85 dB bench pass mark and within "
           f"{ideal[0] - s:.1f} dB of the noiseless ceiling, for about "
           f"{a:,.0f} um^2 of analog including allowances. "
           "Going bigger buys at most a couple of dB because the 1-bit "
